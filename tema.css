@@ -27,3 +27,6 @@ html[data-theme=dark] .pk-c li{border-top-color:#2a2d36}
 html[data-theme=dark] .pk-k,html[data-theme=dark] .pk-c li::before{color:var(--acc)}
 html[data-theme=dark] .pk-x{background:#0b0c10;border:1px solid #2a2d36}
 html[data-theme=dark] .pk-b:hover{background:#eef2f4;color:#0e0f14}
+html[data-theme=dark] .pk-t2{background:#1c1f27;border-color:#2a2d36}
+html[data-theme=dark] .pk-t2 dt{color:rgba(238,242,244,.65)}
+html[data-theme=dark] .hc:hover{color:#0e0f14}

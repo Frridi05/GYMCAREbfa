@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <link rel="stylesheet" href="/fonts/fonts.css">
 <link rel="stylesheet" href="richieste.css">
-<link rel="stylesheet" href="/tema.css?v=2">
+<link rel="stylesheet" href="/tema.css?v=3">
 <style>
 .pv{max-width:900px}
 .pv table{width:100%;border-collapse:collapse;margin:20px 0 8px;font-size:17px;text-transform:none}
@@ -16,6 +16,7 @@
 .pv thead th{background:#0e0f14;color:#fff;font:700 18px "Space Grotesk",system-ui,sans-serif;text-transform:uppercase}
 .pv tbody th{font-weight:700;width:30%}
 .pv .tw{overflow-x:auto}
+@media(max-width:600px){.pv table{font-size:15px}.pv th,.pv td{padding:9px 7px}.pv thead th{font-size:15px}}
 .pv ol{padding-left:24px}.pv ol li{margin:6px 0}
 .pv .nb{border-left:4px solid var(--acc,#02d2e3);padding:14px 18px;background:rgba(2,210,227,.08);margin:24px 0}
 .pv .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
@@ -44,6 +45,15 @@ html[data-theme=dark] .pv thead th{background:#0b0c10}
 <p>Tariffa delle riparazioni fuori dalle visite programmate: 42,70 € l’ora, prima dello sconto del pacchetto. Prezzi senza IVA, operazione in regime forfettario: IVA non dovuta.</p>
 <div class="acts"><a class="btn" href="registrazione.html?servizio=Base">Scegli Base</a><a class="btn" href="registrazione.html?servizio=Pro">Scegli Pro</a><a class="btn" href="registrazione.html?servizio=Premium">Scegli Premium</a><a class="btn o" href="appuntamento.html">Prenota il check-up gratuito</a></div>
 
+<h2>Interventi a chiamata, senza contratto</h2>
+<div class="tw"><table><tbody>
+<tr><th scope="row">Manodopera</th><td>42,70 € l’ora</td></tr>
+<tr><th scope="row">Diritto di chiamata</th><td>30 €</td></tr>
+<tr><th scope="row">Trasferta</th><td>Inclusa entro 40 km da Pistoia; oltre, 0,60 € per ogni km in più</td></tr>
+<tr><th scope="row">Ricambi</th><td>Preventivati e approvati da te prima dell’ordine</td></tr>
+<tr><th scope="row">Preventivo</th><td>Gratuito</td></tr>
+</tbody></table></div>
+<p>Prezzi senza IVA (regime forfettario, IVA non dovuta).</p>
 <h2>Check-up gratuito</h2>
 <p>Per le strutture entro 40 km da Pistoia facciamo un primo controllo gratuito delle attrezzature, una volta per struttura, su appuntamento. Ti lasciamo un report con foto, l’eventuale preventivo delle riparazioni e il pacchetto più adatto. Non c’è nessun obbligo di firmare un contratto.</p>
 

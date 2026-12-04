@@ -4,8 +4,8 @@ const ACCESS_KEY="3df13f8d-1a8d-48a7-a40b-c0f703116979";
 const f=document.querySelector("form"),ok=document.getElementById("ok"),err=document.getElementById("err"),b=f.querySelector("button[type=submit]");
 const t0=new Date();t0.setDate(t0.getDate()+1);
 document.querySelectorAll("[data-date]").forEach(i=>i.min=t0.toISOString().slice(0,10));
-/* servizio preselezionato da link (?servizio=Base) */
-try{const q=new URLSearchParams(location.search).get("servizio");if(q)for(const r of f.querySelectorAll("input[type=radio][name=servizio]"))if(r.value.toLowerCase().startsWith(("contratto "+q).toLowerCase())){r.checked=true;break}}catch(_){}
+/* campi preselezionati da link (?servizio=Base, ?tipo_appuntamento=Check-up) */
+try{const q=new URLSearchParams(location.search);for(const[k,v]of q){const lv=v.toLowerCase();const sel=f.querySelector('select[name="'+k+'"]');if(sel){const o=[...sel.options].find(o=>o.text.toLowerCase().startsWith(lv));if(o)sel.value=o.value||o.text;continue}for(const r of f.querySelectorAll('input[type=radio][name="'+k+'"]')){const rv=r.value.toLowerCase();if(rv.startsWith(lv)||rv.startsWith("contratto "+lv)){r.checked=true;break}}}}catch(_){}
 const ref=()=>{const n=new Date(),p=x=>String(x).padStart(2,"0");return"GC-"+String(n.getFullYear()).slice(2)+p(n.getMonth()+1)+p(n.getDate())+"-"+Math.random().toString(36).slice(2,6).toUpperCase()};
 const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 /* coppie [etichetta, valore] dei campi compilati */
