@@ -4,6 +4,8 @@ const ACCESS_KEY="3df13f8d-1a8d-48a7-a40b-c0f703116979";
 const f=document.querySelector("form"),ok=document.getElementById("ok"),err=document.getElementById("err"),b=f.querySelector("button[type=submit]");
 const t0=new Date();t0.setDate(t0.getDate()+1);
 document.querySelectorAll("[data-date]").forEach(i=>i.min=t0.toISOString().slice(0,10));
+/* servizio preselezionato da link (?servizio=Base) */
+try{const q=new URLSearchParams(location.search).get("servizio");if(q)for(const r of f.querySelectorAll("input[type=radio][name=servizio]"))if(r.value.toLowerCase().startsWith(("contratto "+q).toLowerCase())){r.checked=true;break}}catch(_){}
 const ref=()=>{const n=new Date(),p=x=>String(x).padStart(2,"0");return"GC-"+String(n.getFullYear()).slice(2)+p(n.getMonth()+1)+p(n.getDate())+"-"+Math.random().toString(36).slice(2,6).toUpperCase()};
 const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 /* coppie [etichetta, valore] dei campi compilati */
@@ -11,7 +13,7 @@ const pairs=fd=>{const out=[],seen=new Set();for(const k of fd.keys()){if(seen.h
 const tipo=()=>f.querySelector("[name=tipo_richiesta]").value;
 f.addEventListener("submit",async e=>{
  e.preventDefault();err.hidden=true;
- for(const i of f.querySelectorAll("[data-date]")){if(i.value&&new Date(i.value+"T12:00").getDay()===0)i.setCustomValidity("La domenica facciamo solo pronto intervento: chiamaci al 388 305 3433 o scegli un altro giorno.");else i.setCustomValidity("")}
+ for(const i of f.querySelectorAll("[data-date]")){if(i.value&&new Date(i.value+"T12:00").getDay()===0)i.setCustomValidity("La domenica non fissiamo appuntamenti dal modulo: scegli un altro giorno o chiamaci al 388 305 3433.");else i.setCustomValidity("")}
  const ck=f.querySelector("[data-one]");if(ck){const any=ck.querySelector("input:checked");ck.querySelector("input").setCustomValidity(any?"":"Seleziona almeno una voce.");ck.querySelectorAll("input").forEach(i=>i.onchange=()=>ck.querySelector("input").setCustomValidity(""))}
  if(!f.reportValidity())return;
  const r=ref();f.querySelector("[name=riferimento]").value=r;

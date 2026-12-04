@@ -20,3 +20,10 @@ html[data-theme=dark] .opt:has(input:checked){border-color:var(--acc);background
 html[data-theme=dark] .hint,html[data-theme=dark] details{color:rgb(238 242 244/.7)}
 html[data-theme=dark] .btn.o:hover{color:var(--bg)}
 html[data-theme=dark] .err{background:#3a1f1a}
+/* contratti */
+html[data-theme=dark] .pk-c{background:#1c1f27;border-color:#2a2d36}
+html[data-theme=dark] .pk-c.pk-r{border-color:var(--acc)}
+html[data-theme=dark] .pk-c li{border-top-color:#2a2d36}
+html[data-theme=dark] .pk-k,html[data-theme=dark] .pk-c li::before{color:var(--acc)}
+html[data-theme=dark] .pk-x{background:#0b0c10;border:1px solid #2a2d36}
+html[data-theme=dark] .pk-b:hover{background:#eef2f4;color:#0e0f14}
