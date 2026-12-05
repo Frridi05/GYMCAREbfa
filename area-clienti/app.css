@@ -80,3 +80,10 @@ table{width:100%;border-collapse:collapse;font-size:15px}td,th{border-bottom:1px
 .msg.me{background:#e6fbfd}
 .note{background:#eefcfd}
 [hidden]{display:none!important}
+
+.top{background:#fff;color:var(--ink);border-bottom:1px solid var(--line)}
+.logo img{display:block;height:46px;width:auto}
+.tabs a{color:var(--ink);border-color:var(--line)}
+.tabs a[aria-current=page]{background:var(--acc);border-color:var(--acc);color:#0e0f14}
+.sub{flex-wrap:wrap;overflow:visible}
+@media(max-width:600px){.logo img{height:38px}.sub{flex-wrap:nowrap;overflow-x:auto}}
