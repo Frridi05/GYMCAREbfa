@@ -58,7 +58,12 @@ details{font-size:12px;color:rgb(9 10 11/.7);margin-top:8px}summary{cursor:point
 .acts{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
 .ok .btn.o{color:#fff;border-color:rgba(255,255,255,.5)}.ok .btn.o:hover{background:#fff;color:var(--ink)}
 [hidden]{display:none!important}
-footer{padding:28px clamp(20px,3vw,40px);background:var(--ink);color:rgba(255,255,255,.55);font-size:12px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+footer{padding:32px clamp(20px,3vw,40px) 110px;background:var(--ink);color:rgba(255,255,255,.85);font-size:15px;display:grid;gap:14px;text-transform:none}
+footer .lk{display:flex;flex-wrap:wrap;gap:10px}
+footer .lk a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border:2px solid #02d2e3;color:#fff;font-weight:700;font-size:15px;text-transform:uppercase;letter-spacing:.02em;text-decoration:none;transition:background .2s,color .2s}
+footer .lk a:hover,footer .lk a:focus-visible{background:#02d2e3;color:#0e0f14}
+footer p{margin:0;line-height:1.5}footer p a{color:#fff;text-decoration:underline}
+@media(max-width:900px){footer .lk a{flex:1 1 auto}}
 :focus-visible{outline:2px solid var(--acc);outline-offset:3px}
 @media print{header,.tabs,footer,.acts,.lft{display:none}main{display:block}.ok{background:#fff;color:#000;border:0}.ok p,.rec dt{color:#000}.ok h2{color:#000}}
 @media(prefers-reduced-motion:reduce){.ok .mk{animation:none}.btn{transition:none}}
