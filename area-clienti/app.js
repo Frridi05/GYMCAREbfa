@@ -1,0 +1,329 @@
+/* GymCare – Area clienti e gestionale (Supabase) */
+(() => {
+const SB_URL = 'https://clwzjyhlfedrtqthobxn.supabase.co';
+const SB_KEY = 'sb_publishable__c9SLXYOysvxB4jusT3B5g_XthHXEpg';
+const sb = window.supabase.createClient(SB_URL, SB_KEY);
+const BUCKET = 'foto-report';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ymd = x => x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');
+const today = () => ymd(new Date());
+const addDays = (d,n) => { const [y,m,g]=d.split('-').map(Number); return ymd(new Date(y,m-1,g+n)); };
+const fmt = d => { if(!d) return '—'; const [y,m,g]=String(d).slice(0,10).split('-'); return g+'/'+m+'/'+y; };
+const fmtTs = t => { if(!t) return ''; const d=new Date(t); return fmt(ymd(d))+' '+d.toTimeString().slice(0,5); };
+const eur = n => Number(n||0).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const CHK = ['Pulizia','Lubrificazione','Regolazione e tensionamento','Serraggi e bulloneria','Controllo cavi e pulegge','Controllo sicurezza ed emergenza'];
+const ST = {ok:['OK','t-ok','c-ok'],wa:['Da tenere d’occhio','t-wa','c-wa'],ko:['Ferma','t-ko','c-ko']};
+const ACC = {admin:'Titolare (tutto)',modifica:'Gestionale: modifica',lettura:'Gestionale: sola lettura',report:'Solo report, niente gestionale'};
+const toast = t => { const e=$('#toast'); e.textContent=t; e.style.display='block'; clearTimeout(toast.h); toast.h=setTimeout(()=>e.style.display='none',3600); };
+const fail = (e, what) => { console.error(e); toast((what||'Operazione non riuscita')+': '+(e?.message||e)); };
+const sel = (a,v) => a.map(([k,l])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(l)}</option>`).join('');
+const val = id => ($('#'+id)?.value ?? '').trim();
+
+let ME = null;           // riga di accessi dell'utente collegato
+let DB = {clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[]};
+const role = () => ME?.ruolo;
+const isAdmin = () => role()==='admin', canWrite = () => ['admin','modifica'].includes(role()), canRead = () => ['admin','modifica','lettura'].includes(role());
+const canReport = () => ['admin','modifica','report'].includes(role());
+const cName = id => DB.clients.find(c=>c.id===id)?.nome || '—';
+const qTot = q => (q.voci||[]).reduce((s,v)=>s+Number(v.q||0)*Number(v.p||0),0);
+const hasAccess = c => DB.accessi.some(a=>a.ruolo==='cliente'&&a.client_id===c.id);
+
+/* ---------- caricamento dati ---------- */
+const TABLES = {clients:'nome', reports:'data', quotes:'created_at', invoices:'data', messages:'created_at', tickets:'created_at', accessi:'created_at'};
+async function load(names = Object.keys(TABLES)) {
+  await Promise.all(names.map(async t => {
+    if (t==='accessi' && !isAdmin()) { DB.accessi = DB.accessi.length ? DB.accessi : []; return; }
+    const asc = t==='clients' || t==='messages';
+    const { data, error } = await sb.from(t).select('*').order(TABLES[t], { ascending: asc });
+    if (error) throw error;
+    DB[t] = data || [];
+  }));
+}
+
+/* ---------- foto ---------- */
+const dataUrlToBlob = u => fetch(u).then(r=>r.blob());
+const blobToDataUrl = b => new Promise(r => { const f=new FileReader(); f.onload=()=>r(f.result); f.readAsDataURL(b); });
+async function signed(paths) {
+  const ps = [...new Set(paths.filter(p => p && !p.startsWith('data:')))];
+  if (!ps.length) return {};
+  const { data, error } = await sb.storage.from(BUCKET).createSignedUrls(ps, 3600);
+  if (error) { console.error(error); return {}; }
+  return Object.fromEntries((data||[]).filter(x=>x.signedUrl).map(x=>[x.path, x.signedUrl]));
+}
+const src = (p, map) => p.startsWith('data:') ? p : (map[p] || '');
+
+/* ---------- report: modulo ---------- */
+let macs=[], ric=[], sigData='', cur=null;
+const drawMacs = () => { $('#macs').innerHTML = macs.length ? macs.map((x,i)=>`<div class="mac"><div class="mh"><h3>Macchina ${i+1}</h3><button class="x" type="button" data-del="${i}">Rimuovi</button></div>
+<div class="g2"><div><label for="mn${i}">Nome</label><input id="mn${i}" data-i="${i}" data-k="n" value="${esc(x.n)}"></div><div><label for="mm${i}">Marca e modello</label><input id="mm${i}" data-i="${i}" data-k="m" value="${esc(x.m)}"></div></div>
+<div class="st" role="radiogroup" aria-label="Stato macchina ${i+1}">${Object.entries(ST).map(([k,v])=>`<label><input type="radio" name="s${i}" data-i="${i}" data-k="s" value="${k}" ${x.s===k?'checked':''}><span class="${k}">${v[0]}</span></label>`).join('')}</div>
+<div class="chk">${CHK.map(c=>`<label><input type="checkbox" data-i="${i}" data-c="${esc(c)}" ${x.c.includes(c)?'checked':''}>${c}</label>`).join('')}</div>
+<label for="mo${i}">Note</label><textarea id="mo${i}" data-i="${i}" data-k="no">${esc(x.no)}</textarea>
+<div class="row" style="margin-top:8px"><label class="btn s" for="mf${i}" style="margin:0">Aggiungi foto</label><input id="mf${i}" type="file" accept="image/*" multiple data-f="${i}" style="position:absolute;opacity:0;width:1px;height:1px"></div>
+<div class="ph">${x.p.map((s,j)=>`<img src="${s}" alt="Foto ${j+1}">`).join('')}</div></div>`).join('') : '<p style="color:var(--mut)">Nessuna macchina: aggiungine una.</p>'; };
+const drawRic = () => { $('#ric').innerHTML = ric.map((r,i)=>`<div class="row" style="margin-bottom:8px"><input aria-label="Ricambio ${i+1}" data-r="${i}" data-k="d" value="${esc(r.d)}" style="flex:3 1 220px"><input aria-label="Quantità" type="number" min="1" data-r="${i}" data-k="q" value="${r.q}" style="flex:1 1 70px"><button class="x" type="button" data-rd="${i}">Rimuovi</button></div>`).join('') || '<p style="color:var(--mut);margin-top:0">Nessun ricambio.</p>'; };
+const T = $('#v-tecnico');
+T.addEventListener('input', e => { const t=e.target;
+  if (t.dataset.i!==undefined && t.dataset.k) macs[t.dataset.i][t.dataset.k]=t.value;
+  if (t.dataset.c!==undefined) { const m=macs[t.dataset.i]; m.c = t.checked ? [...new Set([...m.c,t.dataset.c])] : m.c.filter(c=>c!==t.dataset.c); }
+  if (t.dataset.r!==undefined) ric[t.dataset.r][t.dataset.k] = t.dataset.k==='q' ? Number(t.value) : t.value; });
+T.addEventListener('change', async e => { const t=e.target; if (t.dataset.f===undefined) return; for (const f of t.files) macs[t.dataset.f].p.push(await shrink(f)); drawMacs(); });
+T.addEventListener('click', e => { const t=e.target; if (t.dataset.del!==undefined){macs.splice(t.dataset.del,1);drawMacs();} if (t.dataset.rd!==undefined){ric.splice(t.dataset.rd,1);drawRic();} });
+$('#add').onclick = () => { macs.push({n:'',m:'',s:'ok',c:[],no:'',p:[]}); drawMacs(); $('#mn'+(macs.length-1)).focus(); };
+$('#addr').onclick = () => { ric.push({d:'',q:1}); drawRic(); };
+const shrink = f => new Promise(r => { const i=new Image(); i.onload=()=>{ const k=Math.min(1,1200/Math.max(i.width,i.height)), c=document.createElement('canvas'); c.width=i.width*k; c.height=i.height*k; c.getContext('2d').drawImage(i,0,0,c.width,c.height); URL.revokeObjectURL(i.src); r(c.toDataURL('image/jpeg',.78)); }; i.src=URL.createObjectURL(f); });
+const cv=$('#sig'), cx=cv.getContext('2d'); let dr=false;
+const fit = () => { const r=cv.getBoundingClientRect(); if(!r.width) return; cv.width=r.width*devicePixelRatio; cv.height=r.height*devicePixelRatio; cx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0); cx.lineWidth=2.2; cx.lineCap='round'; cx.strokeStyle='#0e0f14'; sigData=''; };
+const pt = e => { const r=cv.getBoundingClientRect(); return [e.clientX-r.left, e.clientY-r.top]; };
+cv.addEventListener('pointerdown', e => { dr=true; cv.setPointerCapture(e.pointerId); cx.beginPath(); cx.moveTo(...pt(e)); });
+cv.addEventListener('pointermove', e => { if(dr){ cx.lineTo(...pt(e)); cx.stroke(); } });
+cv.addEventListener('pointerup', () => { dr=false; sigData=cv.toDataURL('image/png'); });
+$('#clr').onclick = fit;
+const resetForm = () => { $('#f').reset(); $('#dat').value=today(); $('#pro').value=addDays(today(),90); $('#not').value=''; macs=[]; ric=[]; fit(); drawMacs(); drawRic(); $('#out').innerHTML=''; cur=null; };
+$('#new').onclick = resetForm;
+
+const count = r => { const c={ok:0,wa:0,ko:0}; (r.macchine||[]).forEach(m=>c[m.s]=(c[m.s]||0)+1); return c; };
+const docHTML = (r, map={}) => { const c=count(r), cl=DB.clients.find(x=>x.id===r.client_id)||{}; return `<article class="doc"><div class="row" style="justify-content:space-between"><h2>Report di intervento</h2><strong>GYMCARE</strong></div>
+<div class="meta"><div><b>Cliente</b>${esc(cl.nome)}</div><div><b>Struttura</b>${esc(cl.indirizzo)||'—'}</div><div><b>Data</b>${fmt(r.data)}</div><div><b>Intervento</b>${esc(r.tipo)}</div><div><b>Pacchetto</b>${esc(cl.pacchetto)}</div><div><b>Ore di lavoro</b>${esc(r.ore)||'—'}</div></div>
+<div class="sum"><div><strong class="c-ok">${c.ok}</strong>OK</div><div><strong class="c-wa">${c.wa}</strong>Da tenere d’occhio</div><div><strong class="c-ko">${c.ko}</strong>Ferme</div></div>
+${(r.macchine||[]).map(m=>`<div class="dm"><h3>${esc(m.n)||'Macchina'} <span class="tag ${ST[m.s][2]}">${ST[m.s][0]}</span></h3><div style="color:#5b6670;font-size:15px">${esc(m.m)}</div>${m.c?.length?`<div style="font-size:15px;margin-top:4px">Eseguito: ${m.c.map(esc).join(', ')}</div>`:''}${m.no?`<p style="margin:6px 0 0">${esc(m.no)}</p>`:''}${m.p?.length?`<div class="ph">${m.p.map(p=>`<img src="${esc(src(p,map))}" alt="">`).join('')}</div>`:''}</div>`).join('')}
+${r.ricambi?.length?`<h3 style="margin-top:18px">Ricambi da preventivare</h3><table><tbody>${r.ricambi.map(x=>`<tr><td>${esc(x.d)}</td><td class="num">q.tà ${esc(x.q)}</td></tr>`).join('')}</tbody></table>`:''}
+${r.note?`<h3 style="margin-top:18px">Note</h3><p>${esc(r.note)}</p>`:''}
+<div class="foot"><div>Tecnico: ${esc(r.tecnico)}<br>Prossima visita: <strong style="color:#0e0f14">${fmt(r.prossima)}</strong></div><div>${r.firma&&r.firma.startsWith('data:image/png')?`<img src="${r.firma}" alt="Firma del cliente">`:''}Firma del cliente</div></div>
+<div class="foot"><div>GymCare di Basit Frridi Abdul · P.IVA IT 04267870360 · 388 305 3433 · gymcarebfa.com</div></div></article>`; };
+const collect = () => ({client_id:$('#cli').value, data:$('#dat').value||today(), tipo:$('#tip').value, ore:$('#ore').value?Number($('#ore').value):null, prossima:$('#pro').value||null, tecnico:ME.nome, note:$('#not').value.trim(), macchine:JSON.parse(JSON.stringify(macs)), ricambi:ric.filter(r=>r.d.trim()), firma:sigData});
+$('#prev').onclick = () => {
+  if (!$('#cli').value) { toast('Prima registra un cliente nel gestionale'); return; }
+  cur = collect();
+  $('#out').innerHTML = docHTML(cur) + `<div class="row" style="margin-top:14px"><button class="btn p" type="button" id="save">Salva e pubblica nell’area cliente</button><button class="btn" type="button" id="pdf">Scarica PDF</button><button class="btn" type="button" id="wa">Copia riepilogo per WhatsApp</button></div>`;
+  $('#out').scrollIntoView({behavior:'smooth'});
+  $('#pdf').onclick = () => pdfReport(cur);
+  $('#wa').onclick = () => wa(cur);
+  $('#save').onclick = async e => { const b=e.target; b.disabled=true; b.textContent='Salvataggio…';
+    try {
+      const rep = JSON.parse(JSON.stringify(cur));
+      for (const m of rep.macchine) { const out=[]; for (const p of m.p) { if (!p.startsWith('data:')) { out.push(p); continue; }
+        const path = `${rep.client_id}/${crypto.randomUUID()}.jpg`; const { error } = await sb.storage.from(BUCKET).upload(path, await dataUrlToBlob(p), {contentType:'image/jpeg'}); if (error) throw error; out.push(path); } m.p = out; }
+      const { data, error } = await sb.from('reports').insert(rep).select().single(); if (error) throw error;
+      DB.reports.unshift(data);
+      let extra = '';
+      if (data.ricambi.length && canWrite()) { const { error: qe } = await sb.from('quotes').insert({client_id:data.client_id, numero:nextQ(), voci:data.ricambi.map(x=>({d:x.d,q:x.q,p:0})), stato:'Bozza'}); if (!qe) { extra=' Ho creato anche la bozza del preventivo per i ricambi.'; await load(['quotes']); } }
+      toast('Report salvato e pubblicato.'+extra); b.textContent='Pubblicato';
+    } catch (err) { b.disabled=false; b.textContent='Salva e pubblica nell’area cliente'; fail(err,'Salvataggio non riuscito'); } };
+};
+const wa = async r => { const c=count(r); const t=`*GymCare · Report ${fmt(r.data)}*\n${cName(r.client_id)}\n${r.macchine.length} macchine controllate: ${c.ok} OK, ${c.wa} da tenere d’occhio, ${c.ko} ferme.\n`+r.macchine.filter(m=>m.s!=='ok').map(m=>`• ${m.n}: ${m.no||ST[m.s][0]}`).join('\n')+(r.ricambi.length?`\nRicambi da preventivare: ${r.ricambi.map(x=>x.d).join(', ')}.`:'')+`\nProssima visita: ${fmt(r.prossima)}.`;
+  try { await navigator.clipboard.writeText(t); toast('Copiato: incollalo su WhatsApp'); } catch(_) { toast('Copia non riuscita'); } };
+const drawTec = () => {
+  $('#cli').innerHTML = DB.clients.length ? sel(DB.clients.map(c=>[c.id,c.nome]), $('#cli').value) : '<option value="">Nessun cliente registrato</option>';
+  $('#tec').value = ME.nome;
+  const ro = !canReport(); $('#ro-tec').innerHTML = ro ? '<div class="note">Hai accesso in sola lettura: vedi i report nel Gestionale, ma non puoi crearne.</div>' : '';
+  T.querySelectorAll('input,select,textarea,button').forEach(e=>e.disabled=ro);
+};
+
+/* ---------- PDF ---------- */
+const newPdf = title => { const {jsPDF}=window.jspdf||{}; if(!jsPDF) return null; const d=new jsPDF({unit:'mm',format:'a4'}); d.setFillColor(14,15,20); d.rect(0,0,210,12,'F'); d.setTextColor(2,210,227); d.setFont('helvetica','bold'); d.setFontSize(12); d.text('GYMCARE',16,8); d.setTextColor(255); d.text(title,194,8,{align:'right'});
+  const s={d,y:22,nl(h){if(s.y+h>282){d.addPage();s.y=18}},t(x,size=11,b=false,col=[14,15,20]){d.setFont('helvetica',b?'bold':'normal');d.setFontSize(size);d.setTextColor(...col);const L=d.splitTextToSize(String(x??''),178);s.nl(L.length*size*.42+1);d.text(L,16,s.y);s.y+=L.length*size*.42+2}}; return s; };
+const finish = (s,name) => { s.d.setFontSize(8); s.d.setTextColor(91,102,112); s.d.text('GymCare di Basit Frridi Abdul · P.IVA IT 04267870360 · 388 305 3433 · gymcarebfa.com',16,290); s.d.save(name); };
+const safe = x => String(x||'').replace(/[^\w]+/g,'_');
+const pdfReport = async r => { const s=newPdf('Report di intervento'); if(!s){toast('Generatore PDF non caricato');return} toast('Preparo il PDF…');
+  const cl=DB.clients.find(x=>x.id===r.client_id)||{}, map=await signed((r.macchine||[]).flatMap(m=>m.p||[]));
+  s.t(cl.nome,18,true); s.t(cl.indirizzo||'',11,false,[91,102,112]); s.t(`Data: ${fmt(r.data)}  ·  ${r.tipo}  ·  Pacchetto ${cl.pacchetto||'—'}  ·  Ore: ${r.ore??'—'}`,10);
+  const c=count(r); s.t(`${r.macchine.length} macchine: ${c.ok} OK, ${c.wa} da tenere d’occhio, ${c.ko} ferme`,12,true);
+  for (const m of r.macchine) { s.nl(14); s.t(`${m.n||'Macchina'} — ${ST[m.s][0]}`,12,true,m.s==='ok'?[18,122,60]:m.s==='wa'?[154,91,0]:[180,35,24]); if(m.m)s.t(m.m,10,false,[91,102,112]); if(m.c?.length)s.t('Eseguito: '+m.c.join(', '),10); if(m.no)s.t(m.no,10);
+    if (m.p?.length) { let x=16; s.nl(36); for (const p of m.p) { if(x+34>194){x=16;s.y+=36;s.nl(36)} try { const u=src(p,map); const du=u.startsWith('data:')?u:await blobToDataUrl(await (await fetch(u)).blob()); s.d.addImage(du,'JPEG',x,s.y,34,34); } catch(_){} x+=36; } s.y+=38; } }
+  if (r.ricambi?.length) { s.t('Ricambi da preventivare',12,true); r.ricambi.forEach(x=>s.t(`• ${x.d}  (q.tà ${x.q})`,10)); }
+  if (r.note) { s.t('Note',12,true); s.t(r.note,10); }
+  s.y+=4; s.nl(34); s.t(`Tecnico: ${r.tecnico}     Prossima visita: ${fmt(r.prossima)}`,11,true);
+  if (r.firma) { try { s.d.addImage(r.firma,'PNG',16,s.y,60,24); } catch(_){} s.y+=26; } s.t('Firma del cliente',9,false,[91,102,112]);
+  finish(s,`GymCare_report_${safe(cl.nome)}_${r.data}.pdf`); };
+const pdfQuote = q => { const s=newPdf('Preventivo'); if(!s){toast('Generatore PDF non caricato');return} const cl=DB.clients.find(x=>x.id===q.client_id)||{};
+  s.t(`Preventivo ${q.numero} del ${fmt(q.data)}`,16,true); s.t(`${cl.nome||''}  ·  ${cl.indirizzo||''}  ·  ${cl.piva||''}`,10,false,[91,102,112]); s.y+=2;
+  (q.voci||[]).forEach(v=>s.t(`${v.d}   ${v.q} × ${eur(v.p)} = ${eur(v.q*v.p)}`,11)); s.y+=2; s.t(`Totale ${eur(qTot(q))}`,14,true);
+  s.t('Operazione in regime forfettario (art. 1, commi 54–89, L. 190/2014): IVA non dovuta.',9,false,[91,102,112]); if(q.note) s.t(q.note,10); s.t(`Stato: ${q.stato}`,10,true); finish(s,`GymCare_preventivo_${safe(q.numero)}.pdf`); };
+const pdfInvoice = i => { const s=newPdf('Copia di cortesia'); if(!s){toast('Generatore PDF non caricato');return} const cl=DB.clients.find(x=>x.id===i.client_id)||{};
+  s.t(`Fattura ${i.numero} del ${fmt(i.data)}`,16,true); s.t(`${cl.nome||''}  ·  ${cl.indirizzo||''}  ·  ${cl.piva||''}`,10,false,[91,102,112]); s.y+=2; s.t(i.descrizione,11); s.t(`Importo ${eur(i.importo)}`,14,true); s.t(`Scadenza ${fmt(i.scadenza)}  ·  ${i.stato}`,11);
+  s.t('Copia di cortesia: la fattura elettronica valida ai fini fiscali è quella trasmessa tramite SdI. Regime forfettario, IVA non dovuta.',9,false,[91,102,112]); finish(s,`GymCare_fattura_${safe(i.numero)}.pdf`); };
+
+/* ---------- gestionale ---------- */
+let gTab='panoramica', edit=null, draftQ=null;
+const year = () => String(new Date().getFullYear());
+const nextQ = () => `P-${year()}-${String(DB.quotes.filter(q=>q.numero?.startsWith('P-'+year())).length+1).padStart(3,'0')}`;
+const nextI = () => `${DB.invoices.filter(i=>String(i.data).startsWith(year())).length+1}/${year()}`;
+const qTag = s => `<span class="tag ${s==='Accettato'?'t-ok':s==='Rifiutato'?'t-ko':s==='Inviato'?'t-wa':'t-mu'}">${esc(s)}</span>`;
+const staff = () => DB.accessi.filter(a=>a.ruolo!=='cliente');
+const G = {
+panoramica(){ const y=year(), fat=DB.invoices.filter(i=>String(i.data).startsWith(y)).reduce((s,i)=>s+Number(i.importo),0), inc=DB.invoices.filter(i=>i.stato!=='Pagata').reduce((s,i)=>s+Number(i.importo),0);
+  const last=new Map(); DB.reports.forEach(r=>{ if(!last.has(r.client_id)||last.get(r.client_id).data<r.data) last.set(r.client_id,r); });
+  const nx=[...last.values()].filter(r=>r.prossima).sort((a,b)=>a.prossima<b.prossima?-1:1);
+  return `<div class="kpi"><div><strong>${DB.clients.length}</strong><span>clienti</span></div><div><strong>${eur(fat)}</strong><span>fatturato ${y}</span></div><div><strong>${eur(inc)}</strong><span>da incassare</span></div><div><strong>${DB.quotes.filter(q=>q.stato==='Inviato').length}</strong><span>preventivi in attesa</span></div></div>
+  <section class="card"><h2>Prossime visite</h2><ul class="list">${nx.map(r=>`<li><div><strong>${fmt(r.prossima)} · ${esc(cName(r.client_id))}</strong><small>dall’ultimo report del ${fmt(r.data)}</small></div>${r.prossima<today()?'<span class="tag t-ko">In ritardo</span>':''}</li>`).join('')||'<li>Nessuna visita in programma.</li>'}</ul></section>
+  <section class="card"><h2>Da guardare</h2><ul class="list"><li><span>Segnalazioni aperte</span><strong>${DB.tickets.filter(k=>k.stato==='Aperta').length}</strong></li><li><span>Messaggi non letti</span><strong>${DB.messages.filter(m=>m.da==='cliente'&&!m.letto).length}</strong></li><li><span>Preventivi accettati da lavorare</span><strong>${DB.quotes.filter(q=>q.stato==='Accettato').length}</strong></li><li><span>Fatture scadute</span><strong>${DB.invoices.filter(i=>i.stato!=='Pagata'&&i.scadenza&&i.scadenza<today()).length}</strong></li></ul></section>`; },
+clienti(){ const f = edit&&edit.t==='c' ? (DB.clients.find(c=>c.id===edit.id)||{id:'',nome:'',referente:'',email:'',telefono:'',indirizzo:'',piva:'',pacchetto:'Base'}) : null;
+  return `${!isAdmin()?'<div class="note">I clienti li registra e li modifica solo il titolare.</div>':''}<section class="card"><div class="mh"><h2>Clienti</h2>${isAdmin()?'<button class="btn s" data-a="cnew">+ Nuovo cliente</button>':''}</div>
+  ${f?`<form class="panel" id="cf"><div class="g2"><div><label for="c_nome">Nome struttura</label><input id="c_nome" value="${esc(f.nome)}" required></div><div><label for="c_ref">Referente</label><input id="c_ref" value="${esc(f.referente)}"></div><div><label for="c_email">Email</label><input id="c_email" type="email" value="${esc(f.email)}"></div><div><label for="c_tel">Telefono</label><input id="c_tel" value="${esc(f.telefono)}"></div><div><label for="c_ind">Indirizzo</label><input id="c_ind" value="${esc(f.indirizzo)}"></div><div><label for="c_piva">P.IVA</label><input id="c_piva" value="${esc(f.piva)}"></div><div><label for="c_pac">Pacchetto</label><select id="c_pac">${sel(['Base','Pro','Premium','Nessuno'].map(x=>[x,x]),f.pacchetto)}</select></div></div>
+  <label style="display:flex;gap:10px;align-items:center;margin-top:14px"><input type="checkbox" id="c_acc" ${f.id&&hasAccess(f)?'checked':''} style="width:24px;min-height:24px">Accesso all’area clienti per questa email</label>
+  <div class="row" style="margin-top:12px"><button class="btn p">Salva</button><button class="btn" type="button" data-a="cancel">Annulla</button></div></form>`:''}
+  <ul class="list">${DB.clients.map(c=>`<li><div><strong>${esc(c.nome)}</strong><small>${esc(c.referente)} · ${esc(c.email)} · ${esc(c.telefono)}</small><small>${esc(c.indirizzo)} · pacchetto ${esc(c.pacchetto)}</small></div><div class="row">${isAdmin()?`<span class="tag ${hasAccess(c)?'t-ok':'t-mu'}">${hasAccess(c)?'Area clienti attiva':'Senza accesso'}</span><button class="btn s" data-a="cedit" data-id="${c.id}">Modifica</button>`:''}</div></li>`).join('')||'<li>Nessun cliente. Aggiungi il primo.</li>'}</ul></section>`; },
+report(){ return `<section class="card"><h2>Report</h2><ul class="list">${DB.reports.map(r=>{const c=count(r);return `<li><div><strong>${fmt(r.data)} · ${esc(cName(r.client_id))}</strong><small>${esc(r.tipo)} · ${r.macchine.length} macchine: ${c.ok} OK, ${c.wa} da guardare, ${c.ko} ferme · ${esc(r.tecnico)}</small></div><div class="row"><button class="btn s" data-a="ropen" data-id="${r.id}">Apri</button><button class="btn s" data-a="rpdf" data-id="${r.id}">PDF</button></div></li>`}).join('')||'<li>Nessun report ancora.</li>'}</ul><div id="rv"></div></section>`; },
+preventivi(){ const q=draftQ;
+  return `<section class="card"><div class="mh"><h2>Preventivi</h2>${canWrite()?'<button class="btn s" data-a="qnew">+ Nuovo preventivo</button>':''}</div>
+  ${q?`<form class="panel" id="qf"><div class="g2"><div><label for="q_cli">Cliente</label><select id="q_cli">${sel(DB.clients.map(c=>[c.id,c.nome]),q.client_id)}</select></div><div><label for="q_num">Numero</label><input id="q_num" value="${esc(q.numero)}"></div><div><label for="q_dat">Data</label><input id="q_dat" type="date" value="${esc(q.data)}"></div></div>
+  <h3 style="margin:14px 0 8px">Voci</h3><div id="qv">${q.voci.map((v,i)=>`<div class="row" style="margin-bottom:8px"><input aria-label="Descrizione" data-qv="${i}" data-k="d" value="${esc(v.d)}" style="flex:3 1 220px"><input aria-label="Quantità" type="number" min="0" step="0.5" data-qv="${i}" data-k="q" value="${v.q}" style="flex:1 1 70px"><input aria-label="Prezzo unitario in euro" type="number" min="0" step="0.01" data-qv="${i}" data-k="p" value="${v.p}" style="flex:1 1 100px"><button class="x" type="button" data-a="qvdel" data-i="${i}">Rimuovi</button></div>`).join('')}</div>
+  <button class="btn s" type="button" data-a="qvadd">+ Voce</button><p><strong id="qtot">Totale ${eur(qTot(q))}</strong> <small style="color:var(--mut)">IVA non dovuta (forfettario)</small></p>
+  <label for="q_note">Note</label><textarea id="q_note">${esc(q.note)}</textarea>
+  <div class="row" style="margin-top:12px"><button class="btn p" data-send="1">Salva e invia al cliente</button><button class="btn">Salva bozza</button><button class="btn" type="button" data-a="cancel">Chiudi</button></div></form>`:''}
+  <ul class="list">${DB.quotes.map(q=>`<li><div><strong>${esc(q.numero)} · ${esc(cName(q.client_id))}</strong><small>${fmt(q.data)} · ${eur(qTot(q))}${q.risposta_at?` · risposta del ${fmtTs(q.risposta_at)}`:''}</small></div><div class="row">${qTag(q.stato)}${canWrite()&&!['Accettato','Rifiutato'].includes(q.stato)?`<button class="btn s" data-a="qedit" data-id="${q.id}">Modifica</button>`:''}<button class="btn s" data-a="qpdf" data-id="${q.id}">PDF</button></div></li>`).join('')||'<li>Nessun preventivo.</li>'}</ul></section>`; },
+fatture(){ const nf=edit&&edit.t==='i';
+  return `<section class="card"><div class="mh"><h2>Fatture</h2>${canWrite()?'<button class="btn s" data-a="inew">+ Registra fattura</button>':''}</div>
+  <div class="note">Le fatture elettroniche si emettono con Fiscozen. Qui le registri per seguire incassi e scadenze, e il cliente ne vede una copia di cortesia.</div>
+  ${nf?`<form class="panel" id="if"><div class="g2"><div><label for="i_cli">Cliente</label><select id="i_cli">${sel(DB.clients.map(c=>[c.id,c.nome]),'')}</select></div><div><label for="i_num">Numero</label><input id="i_num" value="${nextI()}" required></div><div><label for="i_dat">Data</label><input id="i_dat" type="date" value="${today()}"></div><div><label for="i_scad">Scadenza</label><input id="i_scad" type="date" value="${addDays(today(),30)}"></div><div><label for="i_desc">Descrizione</label><input id="i_desc" required></div><div><label for="i_imp">Importo (€)</label><input id="i_imp" type="number" step="0.01" min="0" required></div></div>
+  <div class="row" style="margin-top:12px"><button class="btn p">Registra</button><button class="btn" type="button" data-a="cancel">Annulla</button></div></form>`:''}
+  <ul class="list">${DB.invoices.map(i=>{const late=i.stato!=='Pagata'&&i.scadenza&&i.scadenza<today();return `<li><div><strong>${esc(i.numero)} · ${esc(cName(i.client_id))}</strong><small>${esc(i.descrizione)} · ${fmt(i.data)} · scade ${fmt(i.scadenza)}</small></div><div class="row"><strong class="num">${eur(i.importo)}</strong><span class="tag ${i.stato==='Pagata'?'t-ok':late?'t-ko':'t-wa'}">${i.stato==='Pagata'?'Pagata':late?'Scaduta':'Da pagare'}</span>${canWrite()&&i.stato!=='Pagata'?`<button class="btn s" data-a="ipaid" data-id="${i.id}">Segna pagata</button>`:''}<button class="btn s" data-a="ipdf" data-id="${i.id}">PDF</button></div></li>`}).join('')||'<li>Nessuna fattura registrata.</li>'}</ul></section>`; },
+messaggi(){ if(!DB.clients.length) return '<section class="card"><h2>Messaggi</h2><p>Nessun cliente ancora.</p></section>';
+  const cid = edit&&edit.t==='m' ? edit.id : (DB.messages.filter(m=>m.da==='cliente'&&!m.letto)[0]?.client_id || DB.clients[0].id), th=DB.messages.filter(m=>m.client_id===cid);
+  if (canWrite() && th.some(m=>m.da==='cliente'&&!m.letto)) { th.forEach(m=>{ if(m.da==='cliente') m.letto=true; }); sb.from('messages').update({letto:true}).eq('client_id',cid).eq('da','cliente').eq('letto',false).then(({error})=>error&&console.error(error)); }
+  return `<section class="card"><h2>Messaggi</h2><div class="sub">${DB.clients.map(c=>{const n=DB.messages.filter(m=>m.client_id===c.id&&m.da==='cliente'&&!m.letto).length;return `<button type="button" data-a="mth" data-id="${c.id}" aria-pressed="${c.id===cid}">${esc(c.nome)}${n?`<span class="badge">${n}</span>`:''}</button>`}).join('')}</div>
+  <div class="chat" id="chat">${th.map(m=>`<div class="msg ${m.da==='gymcare'?'me':''}">${esc(m.testo)}<small>${m.da==='gymcare'?'GymCare'+(m.autore?' · '+esc(m.autore):''):esc(cName(m.client_id))} · ${fmtTs(m.created_at)}</small></div>`).join('')||'<p style="color:var(--mut)">Nessun messaggio.</p>'}</div>
+  ${canWrite()?`<form id="mf" class="row" data-cli="${cid}"><input id="mt" aria-label="Scrivi un messaggio" placeholder="Scrivi a ${esc(cName(cid))}…" style="flex:1 1 240px" required maxlength="4000"><button class="btn p">Invia</button></form>`:''}</section>`; },
+segnalazioni(){ return `<section class="card"><h2>Segnalazioni guasti</h2><ul class="list">${DB.tickets.map(k=>`<li><div><strong>${esc(cName(k.client_id))} · ${esc(k.macchina)}</strong><small>${esc(k.urgenza)} · ${fmtTs(k.created_at)}</small><small>${esc(k.descrizione)}</small></div><div class="row"><span class="tag ${k.stato==='Aperta'?'t-ko':'t-ok'}">${esc(k.stato)}</span>${canWrite()&&k.stato==='Aperta'?`<button class="btn s" data-a="kclose" data-id="${k.id}">Segna risolta</button>`:''}</div></li>`).join('')||'<li>Nessuna segnalazione.</li>'}</ul></section>`; },
+utenti(){ const f = edit&&edit.t==='u' ? (DB.accessi.find(u=>u.email===edit.id)||{email:'',nome:'',ruolo:'report'}) : null;
+  return `<section class="card"><div class="mh"><h2>Tecnici e accessi</h2><button class="btn s" data-a="unew">+ Aggiungi tecnico</button></div>
+  <div class="note">Solo tu decidi chi entra. I clienti li registri solo tu. <b>Modifica</b>: report, preventivi, fatture, messaggi. <b>Sola lettura</b>: vede tutto senza cambiare niente. <b>Solo report</b>: compila i report. Il tecnico entra dall’indirizzo gymcarebfa.com/area-clienti con l’email che inserisci qui.</div>
+  ${f?`<form class="panel" id="uf"><div class="g2"><div><label for="u_nome">Nome</label><input id="u_nome" value="${esc(f.nome)}" required></div><div><label for="u_email">Email</label><input id="u_email" type="email" value="${esc(f.email)}" ${f.email?'readonly':''} required></div><div><label for="u_acc">Accesso</label><select id="u_acc">${sel(Object.entries(ACC).filter(([k])=>k!=='admin'),f.ruolo)}</select></div></div>
+  <div class="row" style="margin-top:12px"><button class="btn p">Salva</button><button class="btn" type="button" data-a="cancel">Annulla</button>${f.email?`<button class="btn" type="button" data-a="udel" data-id="${esc(f.email)}">Togli l’accesso</button>`:''}</div></form>`:''}
+  <ul class="list">${staff().map(u=>`<li><div><strong>${esc(u.nome)}</strong><small>${esc(u.email)}</small></div><div class="row"><span class="tag ${u.ruolo==='admin'?'t-ok':u.ruolo==='modifica'?'t-wa':'t-mu'}">${ACC[u.ruolo]}</span>${u.ruolo!=='admin'?`<button class="btn s" data-a="uedit" data-id="${esc(u.email)}">Cambia</button>`:''}</div></li>`).join('')}</ul></section>`; }
+};
+const LBL = {panoramica:'Panoramica',clienti:'Clienti',report:'Report',preventivi:'Preventivi',fatture:'Fatture',messaggi:'Messaggi',segnalazioni:'Segnalazioni',utenti:'Tecnici e accessi'};
+const drawG = () => { const v=$('#v-gestionale'); if (gTab==='utenti'&&!isAdmin()) gTab='panoramica';
+  const unread=DB.messages.filter(m=>m.da==='cliente'&&!m.letto).length, open=DB.tickets.filter(k=>k.stato==='Aperta').length;
+  v.innerHTML = `${role()==='lettura'?'<div class="note">Accesso in sola lettura: vedi tutto, ma non puoi modificare.</div>':''}<div class="sub" role="toolbar" aria-label="Sezioni del gestionale">${Object.keys(G).filter(k=>k!=='utenti'||isAdmin()).map(k=>`<button type="button" data-g="${k}" aria-pressed="${k===gTab}">${LBL[k]}${k==='messaggi'&&unread?`<span class="badge">${unread}</span>`:''}${k==='segnalazioni'&&open?`<span class="badge">${open}</span>`:''}</button>`).join('')}</div>${G[gTab]()}`;
+  const ch=$('#chat'); if (ch) ch.scrollTop=ch.scrollHeight; };
+const V = $('#v-gestionale');
+const busy = async (fn) => { try { await fn(); } catch (e) { fail(e); } drawG(); };
+V.addEventListener('click', e => { const b=e.target.closest('button'); if(!b) return;
+  if (b.dataset.g) { gTab=b.dataset.g; edit=null; draftQ=null; drawG(); return; }
+  const a=b.dataset.a, id=b.dataset.id; if(!a) return;
+  const find = t => DB[t].find(o=>o.id===id);
+  if (a==='cancel') { edit=null; draftQ=null; }
+  if (a==='cnew') edit={t:'c',id:''}; if (a==='cedit') edit={t:'c',id};
+  if (a==='ropen') { const r=find('reports'); signed(r.macchine.flatMap(m=>m.p||[])).then(map=>{ $('#rv').innerHTML=docHTML(r,map); $('#rv').scrollIntoView({behavior:'smooth'}); }); return; }
+  if (a==='rpdf') { pdfReport(find('reports')); return; }
+  if (a==='qnew') { if(!DB.clients.length){toast('Prima registra un cliente');return} draftQ={id:null,client_id:DB.clients[0].id,numero:nextQ(),data:today(),voci:[{d:'',q:1,p:0}],note:''}; }
+  if (a==='qedit') { const q=find('quotes'); draftQ=JSON.parse(JSON.stringify(q)); }
+  if (a==='qpdf') { pdfQuote(find('quotes')); return; }
+  if (a==='qvadd') draftQ.voci.push({d:'',q:1,p:0});
+  if (a==='qvdel') draftQ.voci.splice(b.dataset.i,1);
+  if (a==='inew') { if(!DB.clients.length){toast('Prima registra un cliente');return} edit={t:'i'}; }
+  if (a==='ipaid') return busy(async()=>{ const {error}=await sb.from('invoices').update({stato:'Pagata'}).eq('id',id); if(error) throw error; find('invoices').stato='Pagata'; toast('Fattura segnata come pagata'); });
+  if (a==='ipdf') { pdfInvoice(find('invoices')); return; }
+  if (a==='mth') edit={t:'m',id};
+  if (a==='kclose') return busy(async()=>{ const {error}=await sb.from('tickets').update({stato:'Risolta'}).eq('id',id); if(error) throw error; find('tickets').stato='Risolta'; toast('Segnalazione chiusa'); });
+  if (a==='unew') edit={t:'u',id:''}; if (a==='uedit') edit={t:'u',id};
+  if (a==='udel') return busy(async()=>{ const {error}=await sb.from('accessi').delete().eq('email',id); if(error) throw error; DB.accessi=DB.accessi.filter(u=>u.email!==id); edit=null; toast('Accesso tolto'); });
+  drawG(); });
+V.addEventListener('input', e => { const t=e.target; if (t.dataset.qv===undefined||!draftQ) return; draftQ.voci[t.dataset.qv][t.dataset.k] = t.dataset.k==='d' ? t.value : Number(t.value); $('#qtot').textContent='Totale '+eur(qTot(draftQ)); });
+V.addEventListener('submit', e => { e.preventDefault(); const id=e.target.id, btn=e.submitter; if(btn) btn.disabled=true;
+  busy(async () => {
+    if (id==='cf') {
+      const o={nome:val('c_nome'),referente:val('c_ref'),email:val('c_email').toLowerCase(),telefono:val('c_tel'),indirizzo:val('c_ind'),piva:val('c_piva'),pacchetto:val('c_pac')};
+      const want=$('#c_acc').checked; let c;
+      if (edit.id) { const {data,error}=await sb.from('clients').update(o).eq('id',edit.id).select().single(); if(error) throw error; c=data; DB.clients=DB.clients.map(x=>x.id===c.id?c:x); }
+      else { const {data,error}=await sb.from('clients').insert(o).select().single(); if(error) throw error; c=data; DB.clients.push(c); DB.clients.sort((a,b)=>a.nome.localeCompare(b.nome)); }
+      const had=DB.accessi.find(a=>a.ruolo==='cliente'&&a.client_id===c.id);
+      if (want) { if(!c.email) throw new Error('per dare l’accesso serve l’email del cliente');
+        if (had && had.email!==c.email) { await sb.from('accessi').delete().eq('email',had.email); }
+        if (!had || had.email!==c.email) { const {error}=await sb.from('accessi').upsert({email:c.email,nome:c.referente||c.nome,ruolo:'cliente',client_id:c.id}); if(error) throw error; }
+        toast(had?'Cliente salvato':'Accesso attivo: il cliente entra da gymcarebfa.com/area-clienti con '+c.email);
+      } else { if (had) { const {error}=await sb.from('accessi').delete().eq('email',had.email); if(error) throw error; } toast('Cliente salvato'); }
+      await load(['accessi']); edit=null;
+    }
+    if (id==='qf') {
+      const send=btn?.dataset.send; const rec={client_id:val('q_cli'),numero:val('q_num'),data:val('q_dat')||today(),note:val('q_note'),voci:draftQ.voci.filter(v=>String(v.d).trim()),stato:send?'Inviato':'Bozza'};
+      if (draftQ.id) { const {error}=await sb.from('quotes').update(rec).eq('id',draftQ.id); if(error) throw error; } else { const {error}=await sb.from('quotes').insert(rec); if(error) throw error; }
+      await load(['quotes']); draftQ=null; toast(send?'Preventivo inviato: il cliente lo vede nella sua area':'Bozza salvata');
+    }
+    if (id==='if') { const {error}=await sb.from('invoices').insert({client_id:val('i_cli'),numero:val('i_num'),data:val('i_dat'),scadenza:val('i_scad')||null,descrizione:val('i_desc'),importo:Number(val('i_imp'))}); if(error) throw error; await load(['invoices']); edit=null; toast('Fattura registrata'); }
+    if (id==='mf') { const cli=e.target.dataset.cli; const {error}=await sb.from('messages').insert({client_id:cli,da:'gymcare',autore:ME.nome,testo:val('mt'),letto:true}); if(error) throw error; await load(['messages']); edit={t:'m',id:cli}; }
+    if (id==='uf') { const o={email:val('u_email').toLowerCase(),nome:val('u_nome'),ruolo:val('u_acc'),client_id:null}; const {error}=await sb.from('accessi').upsert(o); if(error) throw error; await load(['accessi']); edit=null; toast(`${o.nome}: ${ACC[o.ruolo]}. Entra da gymcarebfa.com/area-clienti con ${o.email}`); }
+  }); });
+
+/* ---------- area cliente ---------- */
+let cTab='panoramica', cMap={};
+const CT = {panoramica:'Panoramica',macchine:'Macchine',preventivi:'Preventivi',fatture:'Fatture',messaggi:'Messaggi',guasto:'Segnala un guasto'};
+const drawC = () => { const c=DB.clients[0]; if(!c){ $('#dash').innerHTML='<section class="card"><p>Scheda cliente non trovata. Scrivi a GymCare.</p></section>'; return; }
+  const rs=DB.reports, mm=new Map(); [...rs].reverse().forEach(r=>r.macchine.forEach(m=>mm.set(m.n,{...m,data:r.data}))); const n={ok:0,wa:0,ko:0}; mm.forEach(m=>n[m.s]++);
+  const qs=DB.quotes, is=DB.invoices, ms=DB.messages, wait=qs.filter(q=>q.stato==='Inviato').length, due=is.filter(i=>i.stato!=='Pagata');
+  const body = {
+  panoramica:()=>`<div class="kpi"><div><strong>${mm.size}</strong><span>macchine seguite</span></div><div><strong style="color:var(--ok)">${n.ok}</strong><span>OK</span></div><div><strong style="color:var(--warn)">${n.wa}</strong><span>da tenere d’occhio</span></div><div><strong style="color:var(--bad)">${n.ko}</strong><span>ferme</span></div></div>
+   ${wait?`<div class="note">Hai ${wait===1?'un preventivo':wait+' preventivi'} da approvare. <button class="x" type="button" data-c="preventivi">Vedi</button></div>`:''}${due.length?`<div class="note">Fatture da pagare: ${eur(due.reduce((s,i)=>s+Number(i.importo),0))}. <button class="x" type="button" data-c="fatture">Vedi</button></div>`:''}
+   <section class="card"><h2>Storico interventi</h2><ul class="list">${rs.map(r=>`<li><div><strong>${fmt(r.data)} · ${esc(r.tipo)}</strong><small>${r.macchine.length} macchine · tecnico ${esc(r.tecnico)}</small></div><div class="row"><button class="btn s" data-open="${r.id}">Apri</button><button class="btn s" data-rp="${r.id}">PDF</button></div></li>`).join('')||'<li>Nessun intervento ancora.</li>'}</ul><div id="crv"></div></section>
+   <section class="card"><h2>Documenti</h2><ul class="list"><li><div><strong>Contratto di manutenzione ${esc(c.pacchetto)}</strong><small><a href="/contratti.html" style="text-decoration:underline">Leggi le condizioni</a></small></div></li></ul></section>`,
+  macchine:()=>`<section class="card"><h2>Le tue macchine</h2><ul class="list">${[...mm.values()].map(m=>`<li><div><strong>${esc(m.n)}</strong><small>${esc(m.m)} · controllata il ${fmt(m.data)}</small>${m.no?`<small>${esc(m.no)}</small>`:''}</div><span class="tag ${ST[m.s][1]}">${ST[m.s][0]}</span></li>`).join('')||'<li>Le macchine compaiono dopo il primo intervento.</li>'}</ul></section>`,
+  preventivi:()=>`<section class="card"><h2>Preventivi</h2><ul class="list">${qs.map(q=>`<li><div><strong>${esc(q.numero)} · ${eur(qTot(q))}</strong><small>${fmt(q.data)} · ${(q.voci||[]).map(v=>esc(v.d)).join(', ')}</small>${q.note?`<small>${esc(q.note)}</small>`:''}</div><div class="row">${qTag(q.stato)}${q.stato==='Inviato'?`<button class="btn s p" data-qa="${q.id}">Accetta</button><button class="btn s" data-qr="${q.id}">Rifiuta</button>`:''}<button class="btn s" data-qp="${q.id}">PDF</button></div></li>`).join('')||'<li>Nessun preventivo.</li>'}</ul></section>`,
+  fatture:()=>`<section class="card"><h2>Fatture</h2><ul class="list">${is.map(i=>`<li><div><strong>Fattura ${esc(i.numero)}</strong><small>${esc(i.descrizione)} · ${fmt(i.data)} · scade ${fmt(i.scadenza)}</small></div><div class="row"><strong class="num">${eur(i.importo)}</strong><span class="tag ${i.stato==='Pagata'?'t-ok':'t-wa'}">${esc(i.stato)}</span><button class="btn s" data-ip="${i.id}">PDF</button></div></li>`).join('')||'<li>Nessuna fattura.</li>'}</ul><p style="color:var(--mut);font-size:14px">Copie di cortesia. La fattura elettronica valida arriva nel tuo cassetto fiscale tramite SdI.</p></section>`,
+  messaggi:()=>`<section class="card"><h2>Messaggi con GymCare</h2><div class="chat" id="chat">${ms.map(m=>`<div class="msg ${m.da==='cliente'?'me':''}">${esc(m.testo)}<small>${m.da==='cliente'?'Tu':'GymCare'} · ${fmtTs(m.created_at)}</small></div>`).join('')||'<p style="color:var(--mut)">Scrivici qui per qualsiasi cosa.</p>'}</div><form id="cmf" class="row"><input id="cmt" aria-label="Scrivi un messaggio" placeholder="Scrivi a GymCare…" style="flex:1 1 240px" required maxlength="4000"><button class="btn p">Invia</button></form></section>`,
+  guasto:()=>`<section class="card"><h2>Segnala un guasto</h2><form id="gf"><div class="g2"><div><label for="gm">Macchina</label><select id="gm">${[...mm.keys()].map(x=>`<option>${esc(x)}</option>`).join('')}<option>Altra macchina</option></select></div><div><label for="gu">Urgenza</label><select id="gu"><option>Macchina ferma</option><option>Funziona ma con problemi</option><option>Non urgente</option></select></div></div><div style="margin-top:12px"><label for="gd">Cosa succede?</label><textarea id="gd" required maxlength="2000"></textarea></div><button class="btn p" style="margin-top:12px">Invia segnalazione</button></form><p style="font-size:14px;color:var(--mut)">Se la macchina è ferma, chiama anche il 388 305 3433.</p></section>`};
+  const last=rs[0];
+  $('#dash').innerHTML = `<div class="hero"><h2>${esc(c.nome)}</h2><p>Contratto ${esc(c.pacchetto)}${last?.prossima?' · prossima visita '+fmt(last.prossima):''}</p></div>
+  <div class="sub" role="toolbar" aria-label="Sezioni">${Object.entries(CT).map(([k,l])=>`<button type="button" data-c="${k}" aria-pressed="${k===cTab}">${l}${k==='preventivi'&&wait?`<span class="badge">${wait}</span>`:''}</button>`).join('')}</div>${body[cTab]()}`;
+  const ch=$('#chat'); if (ch) ch.scrollTop=ch.scrollHeight; };
+const D = $('#dash');
+D.addEventListener('click', async e => { const b=e.target.closest('button'); if(!b) return; const d=b.dataset;
+  if (d.c) { cTab=d.c; drawC(); return; }
+  if (d.open) { const r=DB.reports.find(x=>x.id===d.open); const map=await signed(r.macchine.flatMap(m=>m.p||[])); $('#crv').innerHTML=docHTML(r,map); $('#crv').scrollIntoView({behavior:'smooth'}); return; }
+  if (d.rp) { pdfReport(DB.reports.find(r=>r.id===d.rp)); return; }
+  if (d.qp) { pdfQuote(DB.quotes.find(q=>q.id===d.qp)); return; }
+  if (d.ip) { pdfInvoice(DB.invoices.find(i=>i.id===d.ip)); return; }
+  if (d.qa || d.qr) { b.disabled=true; const { error } = await sb.rpc('rispondi_preventivo', { q: d.qa||d.qr, accetta: !!d.qa }); if (error) { fail(error); b.disabled=false; return; }
+    await load(['quotes']); toast(d.qa?'Preventivo accettato: GymCare riceve la conferma':'Preventivo rifiutato'); drawC(); } });
+D.addEventListener('submit', async e => { e.preventDefault(); const btn=e.submitter; if(btn) btn.disabled=true; const cid=DB.clients[0]?.id;
+  try {
+    if (e.target.id==='cmf') { const {error}=await sb.from('messages').insert({client_id:cid,da:'cliente',autore:ME.nome,testo:val('cmt')}); if(error) throw error; await load(['messages']); }
+    if (e.target.id==='gf') { const {error}=await sb.from('tickets').insert({client_id:cid,macchina:val('gm'),urgenza:val('gu'),descrizione:val('gd')}); if(error) throw error; toast('Segnalazione inviata a GymCare'); cTab='panoramica'; }
+  } catch (err) { fail(err); }
+  drawC(); });
+
+/* ---------- navigazione e accesso ---------- */
+const VIEWS = ['login','loading','noaccess','tecnico','gestionale','cliente'];
+const show = v => VIEWS.forEach(k => $('#v-'+k).hidden = k!==v);
+const tabsFor = () => role()==='cliente' ? [] : [ ...(canReport()?[['tecnico','Report']]:[]), ...(canRead()?[['gestionale','Gestionale']]:[]) ];
+const route = () => { if (!ME) return;
+  if (role()==='cliente') { show('cliente'); drawC(); return; }
+  const tabs=tabsFor(), want=location.hash.slice(1), v=tabs.some(t=>t[0]===want)?want:(canRead()?'gestionale':'tecnico');
+  $('#tabs').innerHTML = tabs.length>1 ? tabs.map(([k,l])=>`<a href="#${k}" ${k===v?'aria-current="page"':''}>${l}</a>`).join('') : '';
+  $('#tabs').hidden = tabs.length<2; show(v);
+  if (v==='tecnico') { drawTec(); requestAnimationFrame(fit); } else drawG(); };
+addEventListener('hashchange', route);
+
+let channel=null;
+async function enter(session) {
+  show('loading');
+  const email = (session.user.email||'').toLowerCase();
+  const { data, error } = await sb.from('accessi').select('*').eq('email', email).maybeSingle();
+  if (error) { fail(error,'Errore di accesso'); return; }
+  if (!data) { $('#na-txt').textContent = `L’email ${email} non ha ancora un accesso. Se sei un cliente o un tecnico di GymCare, chiedi a Basit di attivarlo (388 305 3433).`; show('noaccess'); return; }
+  ME = data;
+  $('#whoami').textContent = `${ME.nome||email} · ${role()==='cliente'?'Area cliente':ACC[role()]}`; $('#bar').hidden=false;
+  try { await load(); } catch (e) { fail(e,'Errore nel caricare i dati'); }
+  if (role()==='admin' && !DB.accessi.length) DB.accessi=[ME];
+  resetForm(); route();
+  channel?.unsubscribe();
+  channel = sb.channel('msg').on('postgres_changes', {event:'*', schema:'public', table:'messages'}, async () => {
+    await load(['messages']); if (role()==='cliente' && cTab==='messaggi') drawC(); else if (!$('#v-gestionale').hidden) drawG(); }).subscribe();
+}
+$('#lf').onsubmit = async e => { e.preventDefault(); const b=e.submitter; b.disabled=true; const p=$('#lmsg');
+  const { error } = await sb.auth.signInWithOtp({ email: val('em').toLowerCase(), options: { emailRedirectTo: location.origin + location.pathname } });
+  b.disabled=false;
+  p.textContent = error ? 'Invio non riuscito: '+error.message+'. Riprova tra qualche minuto.' : 'Fatto! Controlla la posta (anche lo spam) e apri il link da questo dispositivo.'; };
+const logout = async () => { await sb.auth.signOut(); ME=null; DB={clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[]}; $('#bar').hidden=true; $('#tabs').hidden=true; show('login'); };
+$('#logout').onclick = logout; document.addEventListener('click', e => { if (e.target.closest('[data-logout]')) logout(); });
+
+let entered=false;
+sb.auth.onAuthStateChange((ev, session) => {
+  if (session && !entered) { entered=true; setTimeout(()=>enter(session),0); }
+  if (!session) { entered=false; if (!ME) show('login'); }
+});
+sb.auth.getSession().then(({data}) => { if (!data.session) show('login'); });
+})();

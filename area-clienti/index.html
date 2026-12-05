@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Area clienti — GymCare BFA</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0e0f14">
+<link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+<header class="top"><a href="/" class="logo" style="color:#fff;text-decoration:none">GYM<b>CARE</b></a>
+<nav class="tabs" id="tabs" aria-label="Sezioni" hidden></nav></header>
+<div class="bar" id="bar" hidden><span id="whoami"></span><button class="btn s" type="button" id="logout">Esci</button></div>
+
+<main id="v-login" hidden>
+<section class="card center">
+<h2>Area clienti GymCare</h2>
+<p style="color:var(--mut);margin-top:0">Entra con la tua email: ti mandiamo un link di accesso, senza password.</p>
+<form id="lf"><label for="em">Email</label><input id="em" type="email" autocomplete="email" required>
+<button class="btn p" style="width:100%;margin-top:14px">Mandami il link</button></form>
+<p id="lmsg" role="status"></p>
+<p style="font-size:14px;color:var(--mut)">L'accesso lo attiva GymCare. Non hai ancora un accesso? Scrivici al 388 305 3433 o a gymcarebfa@gmail.com.</p>
+</section>
+</main>
+
+<main id="v-loading"><p class="spin">Caricamento…</p></main>
+<main id="v-noaccess" hidden><section class="card center"><h2>Accesso non attivo</h2><p id="na-txt"></p><button class="btn" type="button" data-logout>Esci</button></section></main>
+
+<main id="v-tecnico" hidden>
+<div id="ro-tec"></div>
+<form id="f" class="card" autocomplete="off">
+<h2>Nuovo report di intervento</h2>
+<div class="g2">
+<div><label for="cli">Cliente</label><select id="cli"></select></div>
+<div><label for="dat">Data visita</label><input id="dat" type="date" required></div>
+<div><label for="tip">Tipo di intervento</label><select id="tip"><option>Visita programmata</option><option>Check-up gratuito</option><option>Riparazione a chiamata</option><option>Installazione</option></select></div>
+<div><label for="ore">Ore di lavoro</label><input id="ore" type="number" min="0" step="0.5" inputmode="decimal"></div>
+</div>
+</form>
+<section class="card"><div class="mh"><h2>Macchine controllate</h2><button class="btn s" type="button" id="add">+ Macchina</button></div><div id="macs"></div></section>
+<section class="card"><h2>Ricambi da preventivare</h2><div id="ric"></div><button class="btn s" type="button" id="addr">+ Ricambio</button></section>
+<section class="card"><h2>Chiusura</h2>
+<div class="g2"><div><label for="pro">Prossima visita</label><input id="pro" type="date"></div><div><label for="tec">Tecnico</label><input id="tec" readonly></div></div>
+<div style="margin-top:14px"><label for="not">Note per il cliente</label><textarea id="not"></textarea></div>
+<div style="margin-top:14px"><label for="sig">Firma del cliente</label><canvas id="sig" aria-label="Spazio per la firma del cliente"></canvas><button class="x" type="button" id="clr">Cancella firma</button></div></section>
+<div class="row"><button class="btn p" type="button" id="prev">Vedi il report</button><button class="btn" type="button" id="new">Nuovo report vuoto</button></div>
+<section id="out" style="margin-top:20px"></section>
+</main>
+
+<main id="v-gestionale" hidden></main>
+<main id="v-cliente" hidden><div id="dash"></div></main>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
