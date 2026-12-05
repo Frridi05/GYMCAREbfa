@@ -32,7 +32,9 @@ const hasAccess = c => DB.accessi.some(a=>a.ruolo==='cliente'&&a.client_id===c.i
 
 /* ---------- caricamento dati ---------- */
 const TABLES = {clients:'nome', reports:'data', quotes:'created_at', invoices:'data', messages:'created_at', tickets:'created_at', accessi:'created_at'};
+async function loadImp(){ const {data}=await sb.from('impostazioni').select('*').eq('id',1).maybeSingle(); DB.imp=data||{firma:'',firma_nome:'',firma_ruolo:'',firma_auto:false}; }
 async function load(names = Object.keys(TABLES)) {
+  if (names.length>1) await loadImp();
   await Promise.all(names.map(async t => {
     if (t==='accessi' && !isAdmin()) { DB.accessi = DB.accessi.length ? DB.accessi : []; return; }
     const asc = t==='clients' || t==='messages';
@@ -53,6 +55,24 @@ async function signed(paths) {
   return Object.fromEntries((data||[]).filter(x=>x.signedUrl).map(x=>[x.path, x.signedUrl]));
 }
 const src = (p, map) => p.startsWith('data:') ? p : (map[p] || '');
+
+/* ---------- firme ---------- */
+const SIG_FONTS = [['Great Vibes','Elegante'],['Dancing Script','Corsivo'],['Caveat','A mano']];
+const trimCanvas = c => { const x=c.getContext('2d'), {width:w,height:h}=c, d=x.getImageData(0,0,w,h).data; let t=h,l=w,r=0,b=0;
+  for(let y=0;y<h;y++) for(let i=0;i<w;i++){ if(d[(y*w+i)*4+3]>10){ if(y<t)t=y; if(y>b)b=y; if(i<l)l=i; if(i>r)r=i; } }
+  if(r<l||b<t) return null; const pad=8, o=document.createElement('canvas'); o.width=r-l+1+pad*2; o.height=b-t+1+pad*2; o.getContext('2d').drawImage(c,l,t,r-l+1,b-t+1,pad,pad,r-l+1,b-t+1); return o; };
+const scaleTo = (c,maxW=700,maxH=220) => { const k=Math.min(1,maxW/c.width,maxH/c.height); if(k===1) return c; const o=document.createElement('canvas'); o.width=Math.round(c.width*k); o.height=Math.round(c.height*k); o.getContext('2d').drawImage(c,0,0,o.width,o.height); return o; };
+const finalize = c => { const t=c&&trimCanvas(c); return t ? scaleTo(t).toDataURL('image/png') : ''; };
+const typedSig = async (text,font,color) => { await document.fonts.load(`64px "${font}"`); const c=document.createElement('canvas'); c.width=1400; c.height=300; const x=c.getContext('2d'); x.fillStyle=color; x.font=`${font==='Great Vibes'?130:110}px "${font}"`; x.textBaseline='middle'; x.fillText(text,20,150); return finalize(c); };
+const importedSig = file => new Promise((res,rej) => { const i=new Image(); i.onload=()=>{ const k=Math.min(1,1400/i.width), c=document.createElement('canvas'); c.width=i.width*k; c.height=i.height*k; const x=c.getContext('2d'); x.drawImage(i,0,0,c.width,c.height);
+  const im=x.getImageData(0,0,c.width,c.height), d=im.data; for(let j=0;j<d.length;j+=4){ const lum=(d[j]*0.3+d[j+1]*0.59+d[j+2]*0.11); if(lum>200) d[j+3]=0; else if(lum>150) d[j+3]=Math.round(d[j+3]*(200-lum)/50); } x.putImageData(im,0,0); URL.revokeObjectURL(i.src); res(finalize(c)); }; i.onerror=rej; i.src=URL.createObjectURL(file); });
+const makePad = (cv,color='#0e0f14') => { const x=cv.getContext('2d'); let dr=false, used=false;
+  const fitP=()=>{ const r=cv.getBoundingClientRect(); if(!r.width) return; cv.width=r.width*devicePixelRatio; cv.height=r.height*devicePixelRatio; x.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0); x.lineWidth=2.6; x.lineCap='round'; x.lineJoin='round'; x.strokeStyle=color; used=false; };
+  const p=e=>{ const r=cv.getBoundingClientRect(); return [e.clientX-r.left,e.clientY-r.top]; };
+  cv.addEventListener('pointerdown',e=>{ dr=true; used=true; cv.setPointerCapture(e.pointerId); x.beginPath(); x.moveTo(...p(e)); });
+  cv.addEventListener('pointermove',e=>{ if(dr){ x.lineTo(...p(e)); x.stroke(); } });
+  cv.addEventListener('pointerup',()=>dr=false);
+  requestAnimationFrame(fitP); return { clear:fitP, used:()=>used, data:()=>used?finalize(cv):'' }; };
 
 /* ---------- report: modulo ---------- */
 let macs=[], ric=[], sigData='', cur=null;
@@ -157,7 +177,7 @@ const quoteHTML = q => { const cl=DB.clients.find(x=>x.id===q.client_id)||{}, to
   ${q.nota_totale?`<p class="qnote">${esc(q.nota_totale)}</p>`:''}
   <h4 class="qh"><i></i>CONDIZIONI</h4><ul class="qcond">${cond.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>
   ${q.note?`<p class="qnote" style="color:#0e0f14">${esc(q.note)}</p>`:''}
-  <div class="qsign"><div>Per GymCare</div><div>Per accettazione (firma del cliente)${q.stato==='Accettato'&&q.risposta_at?`<br><b>Accettato online il ${fmtTs(q.risposta_at)}</b>`:''}</div></div>
+  <div class="qsign"><div>${DB.imp?.firma_auto&&DB.imp?.firma?`<img class="qsig" src="${DB.imp.firma}" alt="Firma GymCare">`:'<span class="qsig"></span>'}<p>Per GymCare${DB.imp?.firma_auto&&DB.imp?.firma_nome?` · ${esc(DB.imp.firma_nome)}${DB.imp.firma_ruolo?', '+esc(DB.imp.firma_ruolo):''}`:''}</p></div><div>${q.firma_cliente?`<img class="qsig" src="${q.firma_cliente}" alt="Firma del cliente">`:'<span class="qsig"></span>'}<p>Per accettazione (firma del cliente)${q.stato==='Accettato'&&q.risposta_at?`<br><b>Accettato online il ${fmtTs(q.risposta_at)}${q.accettato_da?' da '+esc(q.accettato_da):''}</b>`:''}</p></div></div>
   <div class="qfoot"><span><b>GymCare</b> · Manutenzione e riparazione attrezzature fitness</span><span>gymcarebfa.com · +39 388 305 3433</span></div>
   </div></div>`; };
 const pdfQuote = async q => { if(!window.html2pdf){ toast('Generatore PDF non caricato'); return; } toast('Preparo il PDF…');
@@ -169,7 +189,7 @@ const pdfInvoice = i => { const s=newPdf('Copia di cortesia'); if(!s){toast('Gen
   s.t('Copia di cortesia: la fattura elettronica valida ai fini fiscali è quella trasmessa tramite SdI. Regime forfettario, IVA non dovuta.',9,false,[91,102,112]); finish(s,`GymCare_fattura_${safe(i.numero)}.pdf`); };
 
 /* ---------- gestionale ---------- */
-let gTab='panoramica', edit=null, draftQ=null;
+let gTab='panoramica', edit=null, draftQ=null, sigMode='draw', sigNew='', sigPadG=null, sigTyped={t:'Basit Frridi Abdul',f:'Great Vibes',c:'#0e0f14'};
 const year = () => String(new Date().getFullYear());
 const nextQ = () => { const y=year(), ns=DB.quotes.map(q=>String(q.numero||'').match(/^(\d+)\/(\d{4})$/)).filter(m=>m&&m[2]===y).map(m=>Number(m[1])); const floor = y==='2026' ? 2 : 0; return `${Math.max(floor,...ns)+1}/${y}`; };
 const nextI = () => `${DB.invoices.filter(i=>String(i.data).startsWith(year())).length+1}/${year()}`;
@@ -215,6 +235,18 @@ messaggi(){ if(!DB.clients.length) return '<section class="card"><h2>Messaggi</h
   <div class="chat" id="chat">${th.map(m=>`<div class="msg ${m.da==='gymcare'?'me':''}">${esc(m.testo)}<small>${m.da==='gymcare'?'GymCare'+(m.autore?' · '+esc(m.autore):''):esc(cName(m.client_id))} · ${fmtTs(m.created_at)}</small></div>`).join('')||'<p style="color:var(--mut)">Nessun messaggio.</p>'}</div>
   ${canWrite()?`<form id="mf" class="row" data-cli="${cid}"><input id="mt" aria-label="Scrivi un messaggio" placeholder="Scrivi a ${esc(cName(cid))}…" style="flex:1 1 240px" required maxlength="4000"><button class="btn p">Invia</button></form>`:''}</section>`; },
 segnalazioni(){ return `<section class="card"><h2>Segnalazioni guasti</h2><ul class="list">${DB.tickets.map(k=>`<li><div><strong>${esc(cName(k.client_id))} · ${esc(k.macchina)}</strong><small>${esc(k.urgenza)} · ${fmtTs(k.created_at)}</small><small>${esc(k.descrizione)}</small></div><div class="row"><span class="tag ${k.stato==='Aperta'?'t-ko':'t-ok'}">${esc(k.stato)}</span>${canWrite()&&k.stato==='Aperta'?`<button class="btn s" data-a="kclose" data-id="${k.id}">Segna risolta</button>`:''}</div></li>`).join('')||'<li>Nessuna segnalazione.</li>'}</ul></section>`; },
+firma(){ const im=DB.imp||{}, m=sigMode;
+  return `<section class="card"><h2>La tua firma</h2><p style="margin-top:0;color:var(--mut)">Va in automatico su ogni preventivo, nello spazio “Per GymCare”. Puoi disegnarla, caricarne una foto o scriverla con un carattere a mano.</p>
+  <div class="sigprev">${im.firma?`<img src="${im.firma}" alt="Firma attuale">`:'<span style="color:var(--mut)">Nessuna firma salvata</span>'}<div>${esc(im.firma_nome)}${im.firma_ruolo?' · '+esc(im.firma_ruolo):''}</div></div>
+  <div class="sub" style="margin-top:16px">${[['draw','Disegna'],['upload','Carica immagine'],['type','Scrivi']].map(([k,l])=>`<button type="button" data-a="sigm" data-id="${k}" aria-pressed="${m===k}">${l}</button>`).join('')}</div>
+  ${m==='draw'?`<canvas id="sigpad" class="sigpad" aria-label="Disegna qui la tua firma"></canvas><div class="row"><button class="x" type="button" data-a="sigclr">Cancella</button><span style="font-size:14px;color:var(--mut)">Con il dito dal telefono viene meglio.</span></div>`:''}
+  ${m==='upload'?`<label class="btn s" for="sigfile" style="margin:0">Scegli la foto della firma</label><input id="sigfile" type="file" accept="image/png,image/jpeg,image/webp" style="position:absolute;opacity:0;width:1px;height:1px"><p style="font-size:14px;color:var(--mut)">Firma con penna nera su un foglio bianco e fai una foto dritta: lo sfondo bianco viene tolto da solo.</p>`:''}
+  ${m==='type'?`<div class="g2"><div><label for="sigtxt">Testo della firma</label><input id="sigtxt" value="${esc(sigTyped.t)}"></div><div><label for="sigfont">Stile</label><select id="sigfont">${sel(SIG_FONTS,sigTyped.f)}</select></div></div><div class="row" style="margin-top:10px">${[['#0e0f14','Nero'],['#123a8c','Blu']].map(([c,l])=>`<label style="display:flex;gap:6px;align-items:center;margin:0"><input type="radio" name="sigcol" value="${c}" ${sigTyped.c===c?'checked':''} style="width:20px;min-height:20px">${l}</label>`).join('')}</div>`:''}
+  <div id="signew" class="sigprev" style="margin-top:12px">${sigNew?`<img src="${sigNew}" alt="Nuova firma">`:'<span style="color:var(--mut)">Anteprima della nuova firma</span>'}</div>
+  <div class="g2" style="margin-top:12px"><div><label for="signome">Nome sotto la firma</label><input id="signome" value="${esc(im.firma_nome)}"></div><div><label for="sigruolo">Ruolo</label><input id="sigruolo" value="${esc(im.firma_ruolo)}"></div></div>
+  <label style="display:flex;gap:10px;align-items:center;margin-top:12px"><input type="checkbox" id="sigauto" ${im.firma_auto?'checked':''} style="width:24px;min-height:24px">Metti la firma in automatico su tutti i preventivi</label>
+  <div class="row" style="margin-top:12px"><button class="btn p" type="button" data-a="sigsave">Salva</button>${m==='draw'?'<button class="btn" type="button" data-a="sigusedraw">Usa il disegno</button>':''}${im.firma?'<button class="btn" type="button" data-a="sigdel">Togli la firma</button>':''}</div>
+  <p style="font-size:13px;color:var(--mut)">È una firma elettronica semplice: ha lo stesso valore della tua firma su un PDF mandato per email. Per gli atti che chiedono la firma digitale qualificata serve un kit apposito.</p></section>`; },
 utenti(){ const f = edit&&edit.t==='u' ? (DB.accessi.find(u=>u.email===edit.id)||{email:'',nome:'',ruolo:'report'}) : null;
   return `<section class="card"><div class="mh"><h2>Tecnici e accessi</h2><button class="btn s" data-a="unew">+ Aggiungi tecnico</button></div>
   <div class="note">Solo tu decidi chi entra. I clienti li registri solo tu. <b>Modifica</b>: report, preventivi, fatture, messaggi. <b>Sola lettura</b>: vede tutto senza cambiare niente. <b>Solo report</b>: compila i report. Il tecnico entra dall’indirizzo gymcarebfa.com/area-clienti con l’email che inserisci qui.</div>
@@ -222,11 +254,14 @@ utenti(){ const f = edit&&edit.t==='u' ? (DB.accessi.find(u=>u.email===edit.id)|
   <div class="row" style="margin-top:12px"><button class="btn p">Salva</button><button class="btn" type="button" data-a="cancel">Annulla</button>${f.email?`<button class="btn" type="button" data-a="udel" data-id="${esc(f.email)}">Togli l’accesso</button>`:''}</div></form>`:''}
   <ul class="list">${staff().map(u=>`<li><div><strong>${esc(u.nome)}</strong><small>${esc(u.email)}</small></div><div class="row"><span class="tag ${u.ruolo==='admin'?'t-ok':u.ruolo==='modifica'?'t-wa':'t-mu'}">${ACC[u.ruolo]}</span>${u.ruolo!=='admin'?`<button class="btn s" data-a="uedit" data-id="${esc(u.email)}">Cambia</button>`:''}</div></li>`).join('')}</ul></section>`; }
 };
-const LBL = {panoramica:'Panoramica',clienti:'Clienti',report:'Report',preventivi:'Preventivi',fatture:'Fatture',messaggi:'Messaggi',segnalazioni:'Segnalazioni',utenti:'Tecnici e accessi'};
-const drawG = () => { const v=$('#v-gestionale'); if (gTab==='utenti'&&!isAdmin()) gTab='panoramica';
+const LBL = {panoramica:'Panoramica',clienti:'Clienti',report:'Report',preventivi:'Preventivi',fatture:'Fatture',messaggi:'Messaggi',segnalazioni:'Segnalazioni',utenti:'Tecnici e accessi',firma:'Firma'};
+const drawG = () => { const v=$('#v-gestionale'); if ((gTab==='utenti'||gTab==='firma')&&!isAdmin()) gTab='panoramica';
   const unread=DB.messages.filter(m=>m.da==='cliente'&&!m.letto).length, open=DB.tickets.filter(k=>k.stato==='Aperta').length;
-  v.innerHTML = `${role()==='lettura'?'<div class="note">Accesso in sola lettura: vedi tutto, ma non puoi modificare.</div>':''}<div class="sub" role="toolbar" aria-label="Sezioni del gestionale">${Object.keys(G).filter(k=>k!=='utenti'||isAdmin()).map(k=>`<button type="button" data-g="${k}" aria-pressed="${k===gTab}">${LBL[k]}${k==='messaggi'&&unread?`<span class="badge">${unread}</span>`:''}${k==='segnalazioni'&&open?`<span class="badge">${open}</span>`:''}</button>`).join('')}</div>${G[gTab]()}`;
-  const ch=$('#chat'); if (ch) ch.scrollTop=ch.scrollHeight; };
+  v.innerHTML = `${role()==='lettura'?'<div class="note">Accesso in sola lettura: vedi tutto, ma non puoi modificare.</div>':''}<div class="sub" role="toolbar" aria-label="Sezioni del gestionale">${Object.keys(G).filter(k=>(k!=='utenti'&&k!=='firma')||isAdmin()).map(k=>`<button type="button" data-g="${k}" aria-pressed="${k===gTab}">${LBL[k]}${k==='messaggi'&&unread?`<span class="badge">${unread}</span>`:''}${k==='segnalazioni'&&open?`<span class="badge">${open}</span>`:''}</button>`).join('')}</div>${G[gTab]()}`;
+  const ch=$('#chat'); if (ch) ch.scrollTop=ch.scrollHeight;
+  if (gTab==='firma' && sigMode==='draw' && $('#sigpad')) sigPadG=makePad($('#sigpad'));
+  if (gTab==='firma' && sigMode==='type') renderTyped(); };
+const renderTyped = async () => { sigTyped={t:val('sigtxt')||sigTyped.t, f:val('sigfont')||sigTyped.f, c:document.querySelector('input[name=sigcol]:checked')?.value||sigTyped.c}; if(!sigTyped.t) return; sigNew=await typedSig(sigTyped.t,sigTyped.f,sigTyped.c); const b=$('#signew'); if(b) b.innerHTML=`<img src="${sigNew}" alt="Nuova firma">`; };
 const V = $('#v-gestionale');
 const busy = async (fn) => { try { await fn(); } catch (e) { fail(e); } drawG(); };
 V.addEventListener('click', e => { const b=e.target.closest('button'); if(!b) return;
@@ -249,12 +284,20 @@ V.addEventListener('click', e => { const b=e.target.closest('button'); if(!b) re
   if (a==='ipaid') return busy(async()=>{ const {error}=await sb.from('invoices').update({stato:'Pagata'}).eq('id',id); if(error) throw error; find('invoices').stato='Pagata'; toast('Fattura segnata come pagata'); });
   if (a==='ipdf') { pdfInvoice(find('invoices')); return; }
   if (a==='mth') edit={t:'m',id};
+  if (a==='sigm') { sigMode=id; sigNew=''; }
+  if (a==='sigclr') { sigPadG?.clear(); return; }
+  if (a==='sigusedraw') { sigNew=sigPadG?.data()||''; if(!sigNew){toast('Disegna prima la firma');return} $('#signew').innerHTML=`<img src="${sigNew}" alt="Nuova firma">`; return; }
+  if (a==='sigsave') return busy(async()=>{ if(sigMode==='draw'&&!sigNew&&sigPadG?.used()) sigNew=sigPadG.data(); const upd={firma_nome:val('signome'),firma_ruolo:val('sigruolo'),firma_auto:$('#sigauto').checked,updated_at:new Date().toISOString()}; if(sigNew) upd.firma=sigNew; const {data,error}=await sb.from('impostazioni').update(upd).eq('id',1).select().single(); if(error) throw error; DB.imp=data; sigNew=''; toast('Firma salvata: da ora compare sui preventivi'); });
+  if (a==='sigdel') return busy(async()=>{ const {data,error}=await sb.from('impostazioni').update({firma:''}).eq('id',1).select().single(); if(error) throw error; DB.imp=data; toast('Firma tolta'); });
   if (a==='kclose') return busy(async()=>{ const {error}=await sb.from('tickets').update({stato:'Risolta'}).eq('id',id); if(error) throw error; find('tickets').stato='Risolta'; toast('Segnalazione chiusa'); });
   if (a==='unew') edit={t:'u',id:''}; if (a==='uedit') edit={t:'u',id};
   if (a==='udel') return busy(async()=>{ const {error}=await sb.from('accessi').delete().eq('email',id); if(error) throw error; DB.accessi=DB.accessi.filter(u=>u.email!==id); edit=null; toast('Accesso tolto'); });
   drawG(); });
 const qvSet = t => { draftQ.voci[t.dataset.qv][t.dataset.k] = (t.dataset.k==='d'||t.dataset.k==='u') ? t.value : Number(t.value); };
-V.addEventListener('change', e => { const t=e.target; if (t.dataset.qv!==undefined&&draftQ) qvSet(t); });
+V.addEventListener('change', async e => { const t=e.target; if (t.dataset.qv!==undefined&&draftQ) qvSet(t);
+  if (t.id==='sigfile'&&t.files[0]) { try { sigNew=await importedSig(t.files[0]); $('#signew').innerHTML=sigNew?`<img src="${sigNew}" alt="Nuova firma">`:'Immagine non valida: prova con una foto più chiara'; } catch(err){ fail(err,'Immagine non leggibile'); } }
+  if (t.id==='sigfont'||t.name==='sigcol') renderTyped(); });
+V.addEventListener('input', e => { if (e.target.id==='sigtxt') { clearTimeout(renderTyped.h); renderTyped.h=setTimeout(renderTyped,250); } });
 V.addEventListener('input', e => { const t=e.target; if (t.dataset.qv===undefined||!draftQ) return; qvSet(t); $('#qtot').textContent='Totale '+eur(qTot(draftQ)); });
 V.addEventListener('submit', e => { e.preventDefault(); const id=e.target.id, btn=e.submitter; if(btn) btn.disabled=true;
   busy(async () => {
@@ -282,7 +325,8 @@ V.addEventListener('submit', e => { e.preventDefault(); const id=e.target.id, bt
   }); });
 
 /* ---------- area cliente ---------- */
-let cTab='panoramica', cMap={};
+let cTab='panoramica', cMap={}, accMode='draw', accPad=null;
+const confirmBox = b => { if (b.dataset.sure) return true; b.dataset.sure='1'; b.textContent='Confermi il rifiuto?'; setTimeout(()=>{ delete b.dataset.sure; b.textContent='Rifiuta'; },4000); return false; };
 const CT = {panoramica:'Panoramica',macchine:'Macchine',preventivi:'Preventivi',fatture:'Fatture',messaggi:'Messaggi',guasto:'Segnala un guasto'};
 const drawC = () => { const c=DB.clients[0]; if(!c){ $('#dash').innerHTML='<section class="card"><p>Scheda cliente non trovata. Scrivi a GymCare.</p></section>'; return; }
   const rs=DB.reports, mm=new Map(); [...rs].reverse().forEach(r=>r.macchine.forEach(m=>mm.set(m.n,{...m,data:r.data}))); const n={ok:0,wa:0,ko:0}; mm.forEach(m=>n[m.s]++);
@@ -309,8 +353,14 @@ D.addEventListener('click', async e => { const b=e.target.closest('button'); if(
   if (d.qp) { pdfQuote(DB.quotes.find(q=>q.id===d.qp)); return; }
   if (d.qo) { $('#cqv').innerHTML=`<div class="qwrap">${quoteHTML(DB.quotes.find(q=>q.id===d.qo))}</div>`; $('#cqv').scrollIntoView({behavior:'smooth'}); return; }
   if (d.ip) { pdfInvoice(DB.invoices.find(i=>i.id===d.ip)); return; }
-  if (d.qa || d.qr) { b.disabled=true; const { error } = await sb.rpc('rispondi_preventivo', { q: d.qa||d.qr, accetta: !!d.qa }); if (error) { fail(error); b.disabled=false; return; }
-    await load(['quotes']); toast(d.qa?'Preventivo accettato: GymCare riceve la conferma':'Preventivo rifiutato'); drawC(); } });
+  if (d.qa) { const q=DB.quotes.find(x=>x.id===d.qa); $('#cqv').innerHTML=`<div class="panel" id="accp"><h3>Firma per accettare il preventivo ${esc(q.numero)} (${eur(qTot(q))})</h3><div class="sub" style="margin-top:10px"><button type="button" data-am="draw" aria-pressed="true">Disegna</button><button type="button" data-am="type" aria-pressed="false">Scrivi il nome</button></div><div id="accbody"><canvas id="accpad" class="sigpad" aria-label="Firma qui"></canvas><button class="x" type="button" data-acclr="1">Cancella</button></div><p style="font-size:14px;color:var(--mut)">Firmando accetti il preventivo e le sue condizioni. Salviamo firma, data, ora e la tua email.</p><div class="row"><button class="btn p" type="button" data-accok="${q.id}">Firma e accetta</button><button class="btn" type="button" data-accno="1">Annulla</button></div></div>`; accMode='draw'; accPad=makePad($('#accpad')); $('#accp').scrollIntoView({behavior:'smooth'}); return; }
+  if (d.am) { accMode=d.am; document.querySelectorAll('[data-am]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.am===accMode)); $('#accbody').innerHTML = accMode==='draw' ? '<canvas id="accpad" class="sigpad" aria-label="Firma qui"></canvas><button class="x" type="button" data-acclr="1">Cancella</button>' : `<label for="accname">Nome e cognome</label><input id="accname" value="${esc(ME.nome||'')}">`; if(accMode==='draw') accPad=makePad($('#accpad')); return; }
+  if (d.acclr) { accPad?.clear(); return; }
+  if (d.accno) { $('#cqv').innerHTML=''; return; }
+  if (d.accok) { b.disabled=true; const firma = accMode==='draw' ? accPad?.data() : (val('accname') ? await typedSig(val('accname'),'Dancing Script','#123a8c') : ''); if(!firma){ toast('Serve la firma per accettare'); b.disabled=false; return; }
+    const { error } = await sb.rpc('rispondi_preventivo', { q: d.accok, accetta: true, firma }); if (error) { fail(error); b.disabled=false; return; } await load(['quotes']); toast('Preventivo accettato e firmato: GymCare riceve la conferma'); drawC(); return; }
+  if (d.qr) { if(!confirmBox(b)) return; b.disabled=true; const { error } = await sb.rpc('rispondi_preventivo', { q: d.qr, accetta: false, firma: '' }); if (error) { fail(error); b.disabled=false; return; }
+    await load(['quotes']); toast('Preventivo rifiutato'); drawC(); } });
 D.addEventListener('submit', async e => { e.preventDefault(); const btn=e.submitter; if(btn) btn.disabled=true; const cid=DB.clients[0]?.id;
   try {
     if (e.target.id==='cmf') { const {error}=await sb.from('messages').insert({client_id:cid,da:'cliente',autore:ME.nome,testo:val('cmt')}); if(error) throw error; await load(['messages']); }
