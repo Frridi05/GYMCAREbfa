@@ -15,16 +15,40 @@
 <body>
 <header class="top"><a href="/" class="logo" aria-label="GymCare, vai al sito"><img src="/logo.png" alt="GymCare di Basit Frridi Abdul" width="904" height="287"></a>
 <nav class="tabs" id="tabs" aria-label="Sezioni" hidden></nav></header>
-<div class="bar" id="bar" hidden><span id="whoami"></span><button class="btn s" type="button" id="logout">Esci</button></div>
+<div class="bar" id="bar" hidden><span id="whoami"></span><button class="btn s" type="button" id="chpwd" hidden>Cambia password</button><button class="btn s" type="button" id="logout">Esci</button></div>
 
 <main id="v-login" hidden>
 <section class="card center">
 <h2>Area clienti GymCare</h2>
+<div class="sub" role="tablist" style="margin:6px 0 18px"><button type="button" data-lm="cli" aria-pressed="true">Sono un cliente</button><button type="button" data-lm="staff" aria-pressed="false">Staff GymCare</button></div>
+<div id="lm-cli">
 <p style="color:var(--mut);margin-top:0">Entra con la tua email: ti mandiamo un link di accesso, senza password.</p>
 <form id="lf"><label for="em">Email</label><input id="em" type="email" autocomplete="email" required>
 <button class="btn p" style="width:100%;margin-top:14px">Mandami il link</button></form>
-<p id="lmsg" role="status"></p>
 <p style="font-size:14px;color:var(--mut)">L'accesso lo attiva GymCare. Non hai ancora un accesso? Scrivici al 388 305 3433 o a gymcarebfa@gmail.com.</p>
+</div>
+<div id="lm-staff" hidden>
+<p style="color:var(--mut);margin-top:0">Titolare e tecnici: entra con email e password.</p>
+<form id="pf"><label for="pem">Email</label><input id="pem" type="email" autocomplete="username" required>
+<label for="ppw" style="margin-top:10px">Password</label><input id="ppw" type="password" autocomplete="current-password" required minlength="8">
+<button class="btn p" style="width:100%;margin-top:14px">Accedi</button></form>
+<p style="font-size:14px;margin-bottom:0"><button type="button" class="x" id="pfirst" style="padding:0;text-decoration:underline">Prima volta o password dimenticata?</button></p>
+<p style="font-size:14px;color:var(--mut)">Ti mandiamo un link: lo apri e scegli la tua password.</p>
+</div>
+<p id="lmsg" role="status"></p>
+</section>
+</main>
+
+<main id="v-setpwd" hidden>
+<section class="card center">
+<h2 id="sp-t">Scegli la tua password</h2>
+<p style="color:var(--mut);margin-top:0">Da ora entrerai con la tua email e questa password. Almeno 8 caratteri: meglio se lettere, numeri e un simbolo.</p>
+<form id="spf"><label for="sp1">Nuova password</label><input id="sp1" type="password" autocomplete="new-password" required minlength="8">
+<label for="sp2" style="margin-top:10px">Ripeti la password</label><input id="sp2" type="password" autocomplete="new-password" required minlength="8">
+<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:400"><input type="checkbox" id="spshow" style="width:20px;min-height:20px">Mostra password</label>
+<button class="btn p" style="width:100%;margin-top:14px">Salva password</button></form>
+<p id="spmsg" role="status"></p>
+<button class="btn s" type="button" id="spcancel" hidden>Annulla</button>
 </section>
 </main>
 
@@ -59,6 +83,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

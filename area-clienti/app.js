@@ -369,7 +369,7 @@ D.addEventListener('submit', async e => { e.preventDefault(); const btn=e.submit
   drawC(); });
 
 /* ---------- navigazione e accesso ---------- */
-const VIEWS = ['login','loading','noaccess','tecnico','gestionale','cliente'];
+const VIEWS = ['login','loading','noaccess','setpwd','tecnico','gestionale','cliente'];
 const show = v => VIEWS.forEach(k => $('#v-'+k).hidden = k!==v);
 const tabsFor = () => role()==='cliente' ? [] : [ ...(canReport()?[['tecnico','Report']]:[]), ...(canRead()?[['gestionale','Gestionale']]:[]) ];
 const route = () => { if (!ME) return;
@@ -388,6 +388,9 @@ async function enter(session) {
   if (error) { fail(error,'Errore di accesso'); return; }
   if (!data) { $('#na-txt').textContent = `L’email ${email} non ha ancora un accesso. Se sei un cliente o un tecnico di GymCare, chiedi a Basit di attivarlo (388 305 3433).`; show('noaccess'); return; }
   ME = data;
+  const staff = role()!=='cliente';
+  $('#chpwd').hidden = !staff;
+  if (staff && (!session.user.user_metadata?.pwd_set || wantPwd()===email)) { askPwd(session, true); return; }
   $('#whoami').textContent = `${ME.nome||email} · ${role()==='cliente'?'Area cliente':ACC[role()]}`; $('#bar').hidden=false;
   try { await load(); } catch (e) { fail(e,'Errore nel caricare i dati'); }
   if (role()==='admin' && !DB.accessi.length) DB.accessi=[ME];
@@ -396,11 +399,42 @@ async function enter(session) {
   channel = sb.channel('msg').on('postgres_changes', {event:'*', schema:'public', table:'messages'}, async () => {
     await load(['messages']); if (role()==='cliente' && cTab==='messaggi') drawC(); else if (!$('#v-gestionale').hidden) drawG(); }).subscribe();
 }
+/* ---------- password per lo staff ---------- */
+let pendingSession=null;
+const wantPwd = () => { try { return localStorage.getItem('gc_setpwd')||''; } catch(_) { return ''; } };
+const askPwd = (session, first) => { pendingSession=session; $('#sp-t').textContent = first ? 'Scegli la tua password' : 'Cambia password'; $('#spcancel').hidden = first; $('#spf').reset(); $('#spmsg').textContent=''; $('#bar').hidden=!!first; show('setpwd'); $('#sp1').focus(); };
+$('#spshow').onchange = e => ['sp1','sp2'].forEach(i=>$('#'+i).type=e.target.checked?'text':'password');
+$('#spf').onsubmit = async e => { e.preventDefault(); const p1=val('sp1'), p2=val('sp2'), m=$('#spmsg');
+  if (p1.length<8) { m.textContent='Serve almeno 8 caratteri.'; return; }
+  if (p1!==p2) { m.textContent='Le due password non coincidono.'; return; }
+  const b=e.submitter; b.disabled=true;
+  const { data, error } = await sb.auth.updateUser({ password: p1, data: { pwd_set: true } });
+  b.disabled=false;
+  if (error) { m.textContent = /same|different/i.test(error.message) ? 'È uguale a quella di prima: scegline una diversa.' : /weak|short|least/i.test(error.message) ? 'Password troppo debole: allungala o aggiungi numeri e simboli.' : /reauth|recent/i.test(error.message) ? 'Per sicurezza esci e usa “Prima volta o password dimenticata?” per impostarla.' : 'Non salvata: '+error.message; return; }
+  try{localStorage.removeItem('gc_setpwd')}catch(_){}
+  toast('Password salvata: la prossima volta entri con email e password');
+  const first = !$('#v-setpwd').dataset.change; delete $('#v-setpwd').dataset.change;
+  if (first) { entered=true; enter({ ...pendingSession, user: data.user }); } else route(); };
+$('#spcancel').onclick = () => { delete $('#v-setpwd').dataset.change; route(); };
+$('#chpwd').onclick = () => { $('#v-setpwd').dataset.change='1'; sb.auth.getSession().then(({data})=>askPwd(data.session,false)); };
+document.querySelectorAll('[data-lm]').forEach(b => b.onclick = () => { const st=b.dataset.lm==='staff'; document.querySelectorAll('[data-lm]').forEach(x=>x.setAttribute('aria-pressed',x===b)); $('#lm-cli').hidden=st; $('#lm-staff').hidden=!st; $('#lmsg').textContent=''; try{localStorage.setItem('gc_login',b.dataset.lm)}catch(_){} ($(st?'#pem':'#em')).focus(); });
+try { if (localStorage.getItem('gc_login')==='staff') document.querySelector('[data-lm=staff]').click(); } catch(_){}
+$('#pf').onsubmit = async e => { e.preventDefault(); const b=e.submitter; b.disabled=true; const m=$('#lmsg'); m.textContent='';
+  const { error } = await sb.auth.signInWithPassword({ email: val('pem').toLowerCase(), password: val('ppw') });
+  b.disabled=false;
+  if (error) m.textContent = /invalid/i.test(error.message) ? 'Email o password sbagliate. Se è la prima volta, usa “Prima volta o password dimenticata?”.' : 'Accesso non riuscito: '+error.message; };
+$('#pfirst').onclick = async () => { const em=val('pem').toLowerCase(), m=$('#lmsg');
+  if (!em || !/^\S+@\S+\.\S+$/.test(em)) { m.textContent='Scrivi prima la tua email qui sopra.'; $('#pem').focus(); return; }
+  $('#pfirst').disabled=true;
+  const { error } = await sb.auth.signInWithOtp({ email: em, options: { emailRedirectTo: location.origin + location.pathname } });
+  if (!error) try{localStorage.setItem('gc_setpwd',em)}catch(_){}
+  $('#pfirst').disabled=false;
+  m.textContent = error ? 'Invio non riuscito: '+error.message+'. Riprova tra qualche minuto.' : 'Ti abbiamo mandato un link a '+em+': aprilo da questo dispositivo e scegli la password.'; };
 $('#lf').onsubmit = async e => { e.preventDefault(); const b=e.submitter; b.disabled=true; const p=$('#lmsg');
   const { error } = await sb.auth.signInWithOtp({ email: val('em').toLowerCase(), options: { emailRedirectTo: location.origin + location.pathname } });
   b.disabled=false;
   p.textContent = error ? 'Invio non riuscito: '+error.message+'. Riprova tra qualche minuto.' : 'Fatto! Controlla la posta (anche lo spam) e apri il link da questo dispositivo.'; };
-const logout = async () => { await sb.auth.signOut(); ME=null; DB={clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[]}; $('#bar').hidden=true; $('#tabs').hidden=true; show('login'); };
+const logout = async () => { await sb.auth.signOut(); ME=null; DB={clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[]}; $('#bar').hidden=true; $('#tabs').hidden=true; $('#chpwd').hidden=true; show('login'); };
 $('#logout').onclick = logout; document.addEventListener('click', e => { if (e.target.closest('[data-logout]')) logout(); });
 
 let entered=false;
