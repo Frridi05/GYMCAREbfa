@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="/fonts/fonts.css">
-<link rel="stylesheet" href="app.css?v=5">
+<link rel="stylesheet" href="app.css?v=6">
 </head>
 <body>
 <header class="top"><a href="/" class="logo" aria-label="GymCare, vai al sito"><img src="/logo.png?v=3" alt="GymCare di Basit Frridi Abdul" width="904" height="287"></a>
@@ -20,7 +20,7 @@
 <main id="v-login" hidden>
 <section class="card center">
 <h2>Area clienti GymCare</h2>
-<div class="sub" role="tablist" style="margin:6px 0 18px"><button type="button" data-lm="cli" aria-pressed="true">Sono un cliente</button><button type="button" data-lm="staff" aria-pressed="false">Staff GymCare</button></div>
+
 <div id="lm-cli">
 <p style="color:var(--mut);margin-top:0">Entra con la tua email: ti mandiamo un link di accesso, senza password.</p>
 <form id="lf"><label for="em">Email</label><input id="em" type="email" autocomplete="email" required>
@@ -36,6 +36,8 @@
 <p style="font-size:14px;color:var(--mut)">Ti mandiamo un link: lo apri e scegli la tua password.</p>
 </div>
 <p id="lmsg" role="status"></p>
+<p id="tostaff" style="font-size:14px;margin:18px 0 0;padding-top:14px;border-top:1px solid var(--line,#d9e0e3)">Lavori con GymCare? <a href="/area-staff/">Entra nell’area staff →</a></p>
+<p id="tocli" hidden style="font-size:14px;margin:18px 0 0;padding-top:14px;border-top:1px solid var(--line,#d9e0e3)">Sei un cliente? <a href="/area-clienti/">Vai all’area clienti →</a></p>
 </section>
 </main>
 
@@ -83,6 +85,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

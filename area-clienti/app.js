@@ -420,8 +420,8 @@ $('#spf').onsubmit = async e => { e.preventDefault(); const p1=val('sp1'), p2=va
   if (first) { entered=true; enter({ ...pendingSession, user: data.user }); } else route(); };
 $('#spcancel').onclick = () => { delete $('#v-setpwd').dataset.change; route(); };
 $('#chpwd').onclick = () => { $('#v-setpwd').dataset.change='1'; sb.auth.getSession().then(({data})=>askPwd(data.session,false)); };
-document.querySelectorAll('[data-lm]').forEach(b => b.onclick = () => { const st=b.dataset.lm==='staff'; document.querySelectorAll('[data-lm]').forEach(x=>x.setAttribute('aria-pressed',x===b)); $('#lm-cli').hidden=st; $('#lm-staff').hidden=!st; $('#lmsg').textContent=''; try{localStorage.setItem('gc_login',b.dataset.lm)}catch(_){} ($(st?'#pem':'#em')).focus(); });
-try { if (localStorage.getItem('gc_login')==='staff') document.querySelector('[data-lm=staff]').click(); } catch(_){}
+const STAFF_MODE = document.body.dataset.mode==='staff';
+$('#lm-cli').hidden=STAFF_MODE; $('#lm-staff').hidden=!STAFF_MODE; $('#tostaff').hidden=STAFF_MODE; $('#tocli').hidden=!STAFF_MODE;
 $('#pf').onsubmit = async e => { e.preventDefault(); const b=e.submitter; b.disabled=true; const m=$('#lmsg'); m.textContent='';
   const { error } = await sb.auth.signInWithPassword({ email: val('pem').toLowerCase(), password: val('ppw') });
   b.disabled=false;
