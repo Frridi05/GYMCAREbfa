@@ -35,14 +35,13 @@ const hasAccess = c => DB.accessi.some(a=>a.ruolo==='cliente'&&a.client_id===c.i
 const TABLES = {clients:'nome', reports:'data', quotes:'created_at', invoices:'data', messages:'created_at', tickets:'created_at', accessi:'created_at'};
 async function loadImp(){ const {data}=await sb.from('impostazioni').select('*').eq('id',1).maybeSingle(); DB.imp=data||{firma:'',firma_nome:'',firma_ruolo:'',firma_auto:false}; }
 async function load(names = Object.keys(TABLES)) {
-  if (names.length>1) await loadImp();
-  await Promise.all(names.map(async t => {
+  await Promise.all([names.length>1?loadImp():null, ...names.map(async t => {
     if (t==='accessi' && !isAdmin()) { DB.accessi = DB.accessi.length ? DB.accessi : []; return; }
     const asc = t==='clients' || t==='messages';
     const { data, error } = await sb.from(t).select('*').order(TABLES[t], { ascending: asc });
     if (error) throw error;
     DB[t] = data || [];
-  }));
+  })]);
 }
 
 /* ---------- foto ---------- */
@@ -143,12 +142,15 @@ const drawTec = () => {
   T.querySelectorAll('input,select,textarea,button').forEach(e=>e.disabled=ro);
 };
 
-/* ---------- PDF ---------- */
+/* ---------- PDF (librerie caricate solo quando servono) ---------- */
+const LIBS={}; const loadLib = src => LIBS[src] ||= new Promise((ok,ko)=>{ const e=document.createElement('script'); e.src=src; e.onload=ok; e.onerror=()=>{ delete LIBS[src]; ko(new Error('Libreria PDF non raggiungibile: controlla la connessione')); }; document.head.appendChild(e); });
+const needJsPDF = () => window.jspdf ? Promise.resolve() : loadLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+const needH2P = () => window.html2pdf ? Promise.resolve() : loadLib('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js');
 const newPdf = title => { const {jsPDF}=window.jspdf||{}; if(!jsPDF) return null; const d=new jsPDF({unit:'mm',format:'a4'}); d.setFillColor(14,15,20); d.rect(0,0,210,12,'F'); d.setTextColor(2,210,227); d.setFont('helvetica','bold'); d.setFontSize(12); d.text('GYMCARE',16,8); d.setTextColor(255); d.text(title,194,8,{align:'right'});
   const s={d,y:22,nl(h){if(s.y+h>282){d.addPage();s.y=18}},t(x,size=11,b=false,col=[14,15,20]){d.setFont('helvetica',b?'bold':'normal');d.setFontSize(size);d.setTextColor(...col);const L=d.splitTextToSize(String(x??''),178);s.nl(L.length*size*.42+1);d.text(L,16,s.y);s.y+=L.length*size*.42+2}}; return s; };
 const finish = (s,name) => { s.d.setFontSize(8); s.d.setTextColor(91,102,112); s.d.text('GymCare di Basit Frridi Abdul · P.IVA IT 04267870360 · 388 305 3433 · gymcarebfa.com',16,290); s.d.save(name); };
 const safe = x => String(x||'').replace(/[^\w]+/g,'_');
-const pdfReport = async r => { const s=newPdf('Report di intervento'); if(!s){toast('Generatore PDF non caricato');return} toast('Preparo il PDF…');
+const pdfReport = async r => { try { await needJsPDF(); } catch(e) { fail(e); return; } const s=newPdf('Report di intervento'); if(!s){toast('Generatore PDF non caricato');return} toast('Preparo il PDF…');
   const cl=DB.clients.find(x=>x.id===r.client_id)||{}, map=await signed((r.macchine||[]).flatMap(m=>m.p||[]));
   s.t(cl.nome,18,true); s.t(cl.indirizzo||'',11,false,[91,102,112]); s.t(`Data: ${fmt(r.data)}  ·  ${r.tipo}  ·  Pacchetto ${cl.pacchetto||'—'}  ·  Ore: ${r.ore??'—'}`,10);
   const c=count(r); s.t(`${r.macchine.length} macchine: ${c.ok} OK, ${c.wa} da tenere d’occhio, ${c.ko} ferme`,12,true);
@@ -181,11 +183,11 @@ const quoteHTML = q => { const cl=DB.clients.find(x=>x.id===q.client_id)||{}, to
   <div class="qsign"><div>${DB.imp?.firma_auto&&DB.imp?.firma?`<img class="qsig" src="${DB.imp.firma}" alt="Firma GymCare">`:'<span class="qsig"></span>'}<p>Per GymCare${DB.imp?.firma_auto&&DB.imp?.firma_nome?` · ${esc(DB.imp.firma_nome)}${DB.imp.firma_ruolo?', '+esc(DB.imp.firma_ruolo):''}`:''}</p></div><div>${q.firma_cliente?`<img class="qsig" src="${q.firma_cliente}" alt="Firma del cliente">`:'<span class="qsig"></span>'}<p>Per accettazione (firma del cliente)${q.stato==='Accettato'&&q.risposta_at?`<br><b>Accettato online il ${fmtTs(q.risposta_at)}${q.accettato_da?' da '+esc(q.accettato_da):''}</b>`:''}</p></div></div>
   <div class="qfoot"><span><b>GymCare</b> · Manutenzione e riparazione attrezzature fitness</span><span>gymcarebfa.com · +39 388 305 3433</span></div>
   </div></div>`; };
-const pdfQuote = async q => { if(!window.html2pdf){ toast('Generatore PDF non caricato'); return; } toast('Preparo il PDF…');
+const pdfQuote = async q => { toast('Preparo il PDF…'); try { await needH2P(); } catch(e) { fail(e); return; }
   const box=document.createElement('div'); box.className='qprint'; box.innerHTML=quoteHTML(q); document.body.append(box);
   try { await document.fonts.ready; await window.html2pdf().set({margin:0,filename:`GymCare_preventivo_${safe(q.numero)}.pdf`,image:{type:'jpeg',quality:.96},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},pagebreak:{mode:['css','legacy'],avoid:['tr','.qsign','.qtot','.qbox']}}).from(box.firstElementChild).save(); }
   catch(e){ fail(e,'PDF non riuscito'); } finally { box.remove(); } };
-const pdfInvoice = i => { const s=newPdf('Copia di cortesia'); if(!s){toast('Generatore PDF non caricato');return} const cl=DB.clients.find(x=>x.id===i.client_id)||{};
+const pdfInvoice = async i => { try { await needJsPDF(); } catch(e) { fail(e); return; } const s=newPdf('Copia di cortesia'); if(!s){toast('Generatore PDF non caricato');return} const cl=DB.clients.find(x=>x.id===i.client_id)||{};
   s.t(`Fattura ${i.numero} del ${fmt(i.data)}`,16,true); s.t(`${cl.nome||''}  ·  ${cl.indirizzo||''}  ·  ${cl.piva||''}`,10,false,[91,102,112]); s.y+=2; s.t(i.descrizione,11); s.t(`Importo ${eur(i.importo)}`,14,true); s.t(`Scadenza ${fmt(i.scadenza)}  ·  ${i.stato}`,11);
   s.t('Copia di cortesia: la fattura elettronica valida ai fini fiscali è quella trasmessa tramite SdI. Regime forfettario, IVA non dovuta.',9,false,[91,102,112]); finish(s,`GymCare_fattura_${safe(i.numero)}.pdf`); };
 

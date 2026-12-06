@@ -9,11 +9,15 @@
 <link rel="icon" href="/favicon.ico?v=2" sizes="48x48">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <link rel="manifest" href="/area-staff/manifest.json">
+<link rel="preconnect" href="https://clwzjyhlfedrtqthobxn.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preload" href="/fonts/oswald-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/space-grotesk-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/fonts/fonts.css">
 <link rel="stylesheet" href="/area-clienti/app.css?v=6">
 </head>
 <body data-mode="staff">
-<header class="top"><a href="/" class="logo" aria-label="GymCare, vai al sito"><img src="/logo.png?v=3" alt="GymCare di Basit Frridi Abdul" width="904" height="287"></a>
+<header class="top"><a href="/" class="logo" aria-label="GymCare, vai al sito"><img src="/logo.png?v=4" alt="GymCare di Basit Frridi Abdul" width="600" height="190"></a>
 <nav class="tabs" id="tabs" aria-label="Sezioni" hidden></nav></header>
 <div class="bar" id="bar" hidden><span id="whoami"></span><button class="btn s" type="button" id="chpwd" hidden>Cambia password</button><button class="btn s" type="button" id="logout">Esci</button></div>
 
@@ -82,9 +86,7 @@
 <main id="v-cliente" hidden><div id="dash"></div></main>
 <div class="toast" id="toast" role="status"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-<script src="/area-clienti/app.js?v=6"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" defer></script>
+<script src="/area-clienti/app.js?v=7" defer></script>
 </body>
 </html>
