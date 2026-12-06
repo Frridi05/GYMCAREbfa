@@ -12,6 +12,7 @@ html[data-theme=dark] .id{color:rgb(238 242 244/.65)!important}
 html[data-theme=dark] .mq li,html[data-theme=dark] .rvc{background:#1c1f27;border-color:#2a2d36}
 html[data-theme=dark] .mq .nt,html[data-theme=dark] .rvc figcaption{color:rgba(238,242,244,.65)}
 html[data-theme=dark] #marche{border-top-color:#2a2d36!important}
+html[data-theme=dark] .mq .mk-c{background:#1c1f27;border-color:#2a2d36}html[data-theme=dark] .mq .mk-c.mk-w{background:#0b0c10;border-color:#2a2d36}html[data-theme=dark] .mq li{background:#14161c}html[data-theme=dark] .mq .mk-st dd,html[data-theme=dark] .mq .mk-n{color:rgba(238,242,244,.65)}html[data-theme=dark] .mq .mk-w .mk-n{color:var(--acc)}
 /* pagine modulo */
 html[data-theme=dark] .tabs a{color:rgb(238 242 244/.6)}
 html[data-theme=dark] .card{background:#1c1f27}
