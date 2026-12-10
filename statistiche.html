@@ -56,9 +56,9 @@ main.st{display:block;max-width:1280px;padding-top:20px}
 (()=>{
 const $=s=>document.querySelector(s),fmt=n=>Math.round(n*10)/10===Math.round(n)?Math.round(n).toLocaleString("it-IT"):n.toLocaleString("it-IT",{maximumFractionDigits:1});
 const PG={home:"Home",appuntamento:"Appuntamento",informazioni:"Informazioni",preventivo:"Preventivo",registrazione:"Registrazione",ricontatto:"Ricontatto",privacy:"Privacy"},FORMS=["appuntamento","informazioni","preventivo","registrazione","ricontatto"];
-const CH=["Google Ads","Ricerca Google","Social","Diretto","Altri siti"],COL=["#02d2e3","#0e0f14","#00a3b0","#9aa7ae","#d6dde1"],GG=["Lun","Mar","Mer","Gio","Ven","Sab","Dom"];
+const CH=["Google Ads","Ricerca Google","Social","Diretto","Altri siti","Assistenti IA"],COL=["#02d2e3","#0e0f14","#00a3b0","#9aa7ae","#d6dde1","#6d5dfc"],GG=["Lun","Mar","Mer","Gio","Ven","Sab","Dom"];
 let ALL=[],DEMO=false,PW="",charts={};
-const chan=r=>{const h=String(r[5]||r[6]||"").toLowerCase();if(r[9]=="1"||/cpc|paid|ppc/i.test(r[7]))return 0;if(/google|bing|duckduckgo|ecosia/.test(h))return 1;if(/facebook|instagram|fb\.|linkedin|tiktok|youtube|whatsapp|^t\.co/.test(h)||/social/i.test(r[7]))return 2;return h?4:3};
+const chan=r=>{const h=String(r[5]||r[6]||"").toLowerCase();if(r[9]=="1"||/cpc|paid|ppc/i.test(r[7]))return 0;if(/chatgpt|openai|perplexity|gemini\.google|copilot|claude\.ai/.test(h))return 5;if(/google|bing|duckduckgo|ecosia/.test(h))return 1;if(/facebook|instagram|fb\.|linkedin|tiktok|youtube|whatsapp|^t\.co/.test(h)||/social/i.test(r[7]))return 2;return h?4:3};
 function build(rows){const S=new Map();rows=rows.slice().sort((a,b)=>a[0]-b[0]);for(const r of rows){let s=S.get(r[2]);if(!s){s={vid:r[1],t0:+r[0],ch:chan(r),dev:r[10]||"desktop",uc:r[8],pages:[],lead:0,call:0,wa:0};S.set(r[2],s)}
  if(r[3]=="pv")s.pages.push(r[4]);else if(r[3]=="lead")s.lead++;else if(r[3]=="call")s.call++;else if(r[3]=="wa")s.wa++}return[...S.values()]}
 const K=(S)=>{const pv=S.reduce((a,s)=>a+s.pages.length,0),ls=S.filter(s=>s.lead).length;return{vis:new Set(S.map(s=>s.vid)).size,ses:S.length,pv,leads:S.reduce((a,s)=>a+s.lead,0),call:S.reduce((a,s)=>a+s.call,0),wa:S.reduce((a,s)=>a+s.wa,0),conv:S.length?ls/S.length*100:0,pps:S.length?pv/S.length:0}};
@@ -75,7 +75,7 @@ function render(){
  const vi=keys.map(()=>new Set),se=keys.map(()=>0),le=keys.map(()=>0);cur.forEach(s=>{const i=keys.indexOf(key(s.t0));if(i<0)return;vi[i].add(s.vid);se[i]++;le[i]+=s.lead});
  mk("ch1",{data:{labels:lab,datasets:[{type:"bar",label:"Richieste",data:le,backgroundColor:"#0e0f14",yAxisID:"y2",order:2},{type:"line",label:"Sessioni",data:se,borderColor:"#00a3b0",backgroundColor:"rgba(2,210,227,.18)",fill:true,tension:.3,pointRadius:0,order:1},{type:"line",label:"Visitatori",data:vi.map(s=>s.size),borderColor:"#02d2e3",tension:.3,pointRadius:0,borderWidth:3,order:0}]},options:{maintainAspectRatio:false,interaction:{mode:"index",intersect:false},scales:{y:{beginAtZero:true,ticks:{precision:0}},y2:{position:"right",beginAtZero:true,grid:{display:false},ticks:{precision:0},title:{display:true,text:"Richieste"}},x:{ticks:{maxTicksLimit:10}}}}});
  const cnt=(arr,n)=>{const o=Array(n).fill(0);arr.forEach(i=>o[i]++);return o};
- const dn={data:{labels:CH,datasets:[{data:cnt(cur.map(s=>s.ch),5),backgroundColor:COL,borderColor:"#fff"}]},type:"doughnut",options:{maintainAspectRatio:false,cutout:"58%",plugins:{legend:{position:"bottom"}}}};
+ const dn={data:{labels:CH,datasets:[{data:cnt(cur.map(s=>s.ch),CH.length),backgroundColor:COL,borderColor:"#fff"}]},type:"doughnut",options:{maintainAspectRatio:false,cutout:"58%",plugins:{legend:{position:"bottom"}}}};
  mk("ch2",{...dn,type:"doughnut"});
  const DV=["mobile","desktop","tablet"];mk("ch3",{type:"doughnut",data:{labels:["Telefono","Computer","Tablet"],datasets:[{data:cnt(cur.map(s=>Math.max(0,DV.indexOf(s.dev))),3),backgroundColor:["#02d2e3","#0e0f14","#9aa7ae"],borderColor:"#fff"}]},options:{maintainAspectRatio:false,cutout:"58%",plugins:{legend:{position:"bottom"}}}});
  const vc={};cur.forEach(s=>vc[s.vid]=(vc[s.vid]||0)+1);const ric=Object.values(vc).filter(n=>n>1).length;
