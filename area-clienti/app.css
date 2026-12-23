@@ -124,3 +124,4 @@ table{width:100%;border-collapse:collapse;font-size:15px}td,th{border-bottom:1px
 .qdoc .qsign div{border-top:0;padding-top:0}.qdoc .qsign p{margin:0;border-top:1px solid #0e0f14;padding-top:10px}
 .qdoc .qsig{display:block;height:64px;max-width:260px;object-fit:contain;object-position:left bottom;margin-bottom:4px}
 @media(max-width:900px){.kpi.k5{grid-template-columns:1fr 1fr}.kpi.k5 div:last-child{grid-column:1/-1}}
+.recant{border:1px solid var(--line);border-left:4px solid var(--acc);background:var(--card);padding:14px 16px;margin-top:12px;display:grid;gap:4px;overflow-wrap:anywhere}.recant small{color:var(--mut)}
