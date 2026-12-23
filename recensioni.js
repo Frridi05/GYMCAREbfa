@@ -4,7 +4,7 @@
    Compare accanto al nome. Se non è sicura lascia "": la recensione resta solo in home, senza provincia. */
 const RECENSIONI = [
   { provincia: "Modena", nome: "Vittorio C.", stelle: 5, testo: "Cortesia, puntualità, disponibilità e competenza. Sicuramente consigliato." },
-  { provincia: "", nome: "Francesco D.", stelle: 5, testo: "Persone molto preparate e professionali" },
+  { provincia: "Bari", nome: "Francesco D.", stelle: 5, testo: "Persone molto preparate e professionali" },
 ];
 
 (() => {
