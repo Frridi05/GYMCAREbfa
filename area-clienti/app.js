@@ -23,20 +23,22 @@ const sel = (a,v) => a.map(([k,l])=>`<option value="${esc(k)}" ${k===v?'selected
 const val = id => ($('#'+id)?.value ?? '').trim();
 
 let ME = null;           // riga di accessi dell'utente collegato
-let DB = {clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[]};
+let DB = {clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[],fatture_nf:[]};
 const role = () => ME?.ruolo;
 const isAdmin = () => role()==='admin', canWrite = () => ['admin','modifica'].includes(role()), canRead = () => ['admin','modifica','lettura'].includes(role());
 const canReport = () => ['admin','modifica','report'].includes(role());
 const cName = id => DB.clients.find(c=>c.id===id)?.nome || '—';
 const qTot = q => (q.voci||[]).reduce((s,v)=>s+Number(v.q||0)*Number(v.p||0),0);
+const isNF = i => DB.fatture_nf.some(n=>n.invoice_id===i.id);
 const hasAccess = c => DB.accessi.some(a=>a.ruolo==='cliente'&&a.client_id===c.id);
 
 /* ---------- caricamento dati ---------- */
-const TABLES = {clients:'nome', reports:'data', quotes:'created_at', invoices:'data', messages:'created_at', tickets:'created_at', accessi:'created_at'};
+const TABLES = {clients:'nome', reports:'data', quotes:'created_at', invoices:'data', messages:'created_at', tickets:'created_at', accessi:'created_at', fatture_nf:'created_at'};
 async function loadImp(){ const {data}=await sb.from('impostazioni').select('*').eq('id',1).maybeSingle(); DB.imp=data||{firma:'',firma_nome:'',firma_ruolo:'',firma_auto:false}; }
 async function load(names = Object.keys(TABLES)) {
   await Promise.all([names.length>1?loadImp():null, ...names.map(async t => {
     if (t==='accessi' && !isAdmin()) { DB.accessi = DB.accessi.length ? DB.accessi : []; return; }
+    if (t==='fatture_nf' && !isAdmin()) return; // le NF le vede solo il titolare
     const asc = t==='clients' || t==='messages';
     const { data, error } = await sb.from(t).select('*').order(TABLES[t], { ascending: asc });
     if (error) throw error;
@@ -163,11 +165,11 @@ const pdfReport = async r => { try { await needJsPDF(); } catch(e) { fail(e); re
   finish(s,`GymCare_report_${safe(cl.nome)}_${r.data}.pdf`); };
 const Q_NOTA = 'Le ore di manodopera sono una stima: se l’intervento richiede più tempo, il costo viene comunicato prima di procedere.';
 const Q_COND = ['Dopo l’accettazione del preventivo concordiamo insieme la data dell’intervento','Eventuali ricambi o lavori extra emersi durante le verifiche vengono comunicati e approvati prima dell’esecuzione','Pagamento: bonifico bancario a fine intervento, su fattura'];
-const snapQ = () => { if(!draftQ) return; Object.assign(draftQ,{client_id:val('q_cli'),numero:val('q_num'),data:val('q_dat')||today(),validita:Number(val('q_val'))||30,oggetto:val('q_ogg'),nota_totale:val('q_nt'),condizioni:val('q_cond').split('\n').map(x=>x.trim()).filter(Boolean),note:val('q_note')}); };
+const snapQ = () => { if(!draftQ) return; Object.assign(draftQ,{client_id:val('q_cli'),numero:val('q_num'),data:val('q_dat')||today(),validita:Number(val('q_val'))||30,oggetto:val('q_ogg'),nota_totale:val('q_nt'),condizioni:val('q_cond').split('\n').map(x=>x.trim()).filter(Boolean),note:val('q_note')}); if(draftQ.foto) snapFoto(); };
 const num = n => Number(n||0).toLocaleString('it-IT',{maximumFractionDigits:2});
 const qtyTxt = v => num(v.q) + (v.u ? ' '+v.u : '');
 const unitTxt = v => eur(v.p) + (v.u==='h'?'/h':v.u==='km'?'/km':v.u==='gg'?'/giorno':'');
-const quoteHTML = q => { const cl=DB.clients.find(x=>x.id===q.client_id)||{}, tot=qTot(q), cond=[`Validità del preventivo: ${q.validita||30} giorni dalla data di emissione`, ...(q.condizioni&&q.condizioni.length?q.condizioni:Q_COND), 'Operazione effettuata ai sensi dell’art. 1, commi da 54 a 89, della Legge n. 190/2014 – regime forfettario: IVA non esposta. Sulle fatture sopra 77,47 € si applica la marca da bollo da 2 €'];
+const quoteHTML = q => { const cl=DB.clients.find(x=>x.id===q.client_id)||(q.client_id===NEWC&&q.foto?.cliente)||{}, tot=qTot(q), cond=[`Validità del preventivo: ${q.validita||30} giorni dalla data di emissione`, ...(q.condizioni&&q.condizioni.length?q.condizioni:Q_COND), 'Operazione effettuata ai sensi dell’art. 1, commi da 54 a 89, della Legge n. 190/2014 – regime forfettario: IVA non esposta. Sulle fatture sopra 77,47 € si applica la marca da bollo da 2 €'];
   return `<div class="qdoc"><div class="qbar"></div><div class="qin">
   <div class="qhead"><img src="/logo.png" alt="GymCare" class="qlogo"><div class="qt"><div class="qtt">PREVENTIVO</div><div class="qmeta"><span>N.</span> ${esc(q.numero)} <span>· del</span> ${fmt(q.data)}<br><span>Validità</span> ${esc(q.validita||30)} giorni</div></div></div>
   ${q.oggetto?`<div class="qsum">${esc(q.oggetto)} Totale <b>${eur(tot)}</b>.</div>`:''}
@@ -191,6 +193,36 @@ const pdfInvoice = async i => { try { await needJsPDF(); } catch(e) { fail(e); r
   s.t(`Fattura ${i.numero} del ${fmt(i.data)}`,16,true); s.t(`${cl.nome||''}  ·  ${cl.indirizzo||''}  ·  ${cl.piva||''}`,10,false,[91,102,112]); s.y+=2; s.t(i.descrizione,11); s.t(`Importo ${eur(i.importo)}`,14,true); s.t(`Scadenza ${fmt(i.scadenza)}  ·  ${i.stato}`,11);
   s.t('Copia di cortesia: la fattura elettronica valida ai fini fiscali è quella trasmessa tramite SdI. Regime forfettario, IVA non dovuta.',9,false,[91,102,112]); finish(s,`GymCare_fattura_${safe(i.numero)}.pdf`); };
 
+/* ---------- preventivo da foto o PDF ---------- */
+const NEWC = '__nuovo', FC = [['nome','Nome o struttura'],['referente','Referente'],['email','Email'],['telefono','Telefono'],['indirizzo','Indirizzo (via e numero)'],['cap_citta','CAP, città e provincia'],['piva','P.IVA'],['cf','Codice fiscale']];
+const readerV = document.currentScript?.src.match(/\?v=\d+/)?.[0]||'';
+const snapFoto = () => { const f=draftQ.foto; if($('#fc_nome')) { FC.forEach(([k])=>f.cliente[k]=val('fc_'+k)); f.cliente.fonte=val('fc_fonte'); }
+  if($('#fi_on')) f.fattura={on:$('#fi_on').checked,numero:val('fi_num'),data:val('fi_dat'),scadenza:val('fi_scad'),importo:val('fi_imp')}; };
+/* stesso cliente se coincide un dato che non si ripete, altrimenti il nome */
+const sameClient = c => { const n=x=>String(x||'').toLowerCase().replace(/[^a-z0-9àèéìòù]/g,''), tel=x=>n(x).slice(-9), eq=(a,b)=>n(a)&&n(a)===n(b);
+  return DB.clients.find(x=>eq(x.cf,c.cf)||eq(x.piva,c.piva)||eq(x.email,c.email)||(tel(c.telefono).length===9&&tel(x.telefono)===tel(c.telefono))) || DB.clients.find(x=>eq(x.nome,c.nome)); };
+const missing = (old,c) => Object.fromEntries(FC.map(([k])=>k).filter(k=>k!=='referente'&&c[k]&&!String(old[k]||'').trim()).map(k=>[k,c[k]]));
+const readQuote = async file => { const say=t=>{ const e=$('#qread'); if(e) e.textContent=t; };
+  await loadLib('/area-clienti/leggi-preventivo.js'+readerV); const r=await window.LeggiPreventivo.leggi(file,say);
+  if (!r.riconosciuto) throw new Error('non riconosco un preventivo in questo file. Prova con una foto più dritta e nitida, oppure con il PDF');
+  const old=sameClient(r.cliente), av=r.avvisi; if (r.numero&&DB.quotes.some(q=>q.numero===r.numero)) av.unshift(`il preventivo ${r.numero} è già registrato: se salvi ne avrai due`);
+  const data=r.data||today(); edit=null;
+  draftQ={id:null,client_id:old?old.id:isAdmin()?NEWC:'',numero:r.numero||nextQ(),data,validita:r.validita,oggetto:r.oggetto,voci:r.voci.length?r.voci:[{d:'',q:1,u:'',p:0}],nota_totale:r.nota_totale,condizioni:r.condizioni.length?r.condizioni:Q_COND.slice(),note:'',
+    foto:{cliente:{...r.cliente,fonte:''},trovato:old?.id||null,avvisi:av,file:file.name,macchina:r.macchina||'',fattura:{on:false,numero:nextI(),data:today(),scadenza:addDays(today(),30),importo:''}}}; };
+const fotoHTML = q => { const f=q.foto, c=f.cliente, i=f.fattura, add=f.trovato===q.client_id&&isAdmin()?Object.keys(missing(DB.clients.find(x=>x.id===f.trovato)||{},c)):[];
+  return `<div class="note" id="fotonote"><b>Letto da ${esc(f.file)}.</b> Controlla e registra: quello che è scritto qui sotto è ciò che viene salvato.${f.avvisi.length?`<br><b>Da controllare:</b> ${f.avvisi.map(esc).join('; ')}.`:''}
+    ${q.client_id===NEWC?'<br>Cliente nuovo: viene registrato insieme al preventivo.':f.trovato===q.client_id?`<br>Cliente già registrato: ${esc(cName(q.client_id))}.${add.length?` Aggiungo i dati che mancavano: ${add.map(k=>esc(FC.find(x=>x[0]===k)[1].toLowerCase()+' '+c[k])).join(', ')}.`:''}`:!isAdmin()&&!f.trovato?`<br><b>${esc(c.nome||'Il cliente')} non è tra i clienti</b>: può registrarlo solo il titolare.`:''}</div>
+  ${q.client_id===NEWC?`<h3 style="margin:0 0 8px">Nuovo cliente</h3><div class="g2" style="margin-bottom:16px">${FC.map(([k,l])=>`<div><label for="fc_${k}">${l}</label><input id="fc_${k}" value="${esc(c[k])}" ${k==='nome'?'required':''} ${k==='email'?'type="email"':''}></div>`).join('')}<div><label for="fc_fonte">Come ci ha conosciuto</label><select id="fc_fonte"><option value="">Da chiedere</option>${sel(FONTI.map(x=>[x,x]),c.fonte)}</select></div></div>`:''}`; };
+const fattHTML = q => { const i=q.foto.fattura; return `<label style="display:flex;gap:10px;align-items:center;margin-top:14px"><input type="checkbox" id="fi_on" ${i.on?'checked':''} style="width:24px;min-height:24px">Registra anche la fattura</label>
+  <div id="fi_box" ${i.on?'':'hidden'}><p style="font-size:14px;color:var(--mut);margin:6px 0">Solo se l’hai già emessa con Fiscozen: entra nel fatturato e il cliente la vede.</p>
+  <div class="g2"><div><label for="fi_num">Numero fattura</label><input id="fi_num" value="${esc(i.numero)}"></div><div><label for="fi_imp">Importo (€)</label><input id="fi_imp" type="number" step="0.01" min="0" value="${esc(i.importo)}" placeholder="${qTot(q).toFixed(2)}"></div><div><label for="fi_dat">Data</label><input id="fi_dat" type="date" value="${esc(i.data)}"></div><div><label for="fi_scad">Scadenza</label><input id="fi_scad" type="date" value="${esc(i.scadenza)}"></div></div></div>`; };
+/* cliente nuovo, oppure dati mancanti di quello già registrato. Se poi il salvataggio si ferma, riprovando non crea doppioni */
+const saveFotoClient = async () => { const f=draftQ.foto, c=f.cliente; if(!draftQ.client_id) throw new Error('scegli il cliente');
+  if (draftQ.client_id===NEWC) { if(!c.nome) throw new Error('scrivi il nome del cliente'); const {data,error}=await sb.from('clients').insert({...c,email:c.email.toLowerCase(),cf:c.cf.toUpperCase(),pacchetto:'Nessuno'}).select().single(); if(error) throw error;
+    DB.clients.push(data); DB.clients.sort((a,b)=>a.nome.localeCompare(b.nome)); draftQ.client_id=f.trovato=data.id; return 'cliente nuovo'; }
+  if (f.trovato===draftQ.client_id&&isAdmin()) { const add=missing(DB.clients.find(x=>x.id===f.trovato)||{},c); if (Object.keys(add).length) { const {data,error}=await sb.from('clients').update(add).eq('id',f.trovato).select().single(); if(error) throw error; DB.clients=DB.clients.map(x=>x.id===data.id?data:x); return 'dati del cliente'; } }
+  return ''; };
+
 /* ---------- gestionale ---------- */
 let gTab='panoramica', edit=null, draftQ=null, sigMode='draw', sigNew='', sigPadG=null, sigTyped={t:'Basit Frridi Abdul',f:'Great Vibes',c:'#0e0f14'};
 const year = () => String(new Date().getFullYear());
@@ -199,10 +231,10 @@ const nextI = () => `${DB.invoices.filter(i=>String(i.data).startsWith(year())).
 const qTag = s => `<span class="tag ${s==='Accettato'?'t-ok':s==='Rifiutato'?'t-ko':s==='Inviato'?'t-wa':'t-mu'}">${esc(s)}</span>`;
 const staff = () => DB.accessi.filter(a=>a.ruolo!=='cliente');
 const G = {
-panoramica(){ const y=year(), fat=DB.invoices.filter(i=>String(i.data).startsWith(y)).reduce((s,i)=>s+Number(i.importo),0), inc=DB.invoices.filter(i=>i.stato!=='Pagata').reduce((s,i)=>s+Number(i.importo),0);
+panoramica(){ const y=year(), ofY=DB.invoices.filter(i=>String(i.data).startsWith(y)), sum=a=>a.reduce((s,i)=>s+Number(i.importo),0), fat=sum(ofY), nf=sum(ofY.filter(isNF)), inc=DB.invoices.filter(i=>i.stato!=='Pagata').reduce((s,i)=>s+Number(i.importo),0);
   const last=new Map(); DB.reports.forEach(r=>{ if(!last.has(r.client_id)||last.get(r.client_id).data<r.data) last.set(r.client_id,r); });
   const nx=[...last.values()].filter(r=>r.prossima).sort((a,b)=>a.prossima<b.prossima?-1:1);
-  return `<div class="kpi"><div><strong>${DB.clients.length}</strong><span>clienti</span></div><div><strong>${eur(fat)}</strong><span>fatturato ${y}</span></div><div><strong>${eur(inc)}</strong><span>da incassare</span></div><div><strong>${DB.quotes.filter(q=>q.stato==='Inviato').length}</strong><span>preventivi in attesa</span></div></div>
+  return `<div class="kpi${isAdmin()?' k5':''}"><div><strong>${DB.clients.length}</strong><span>clienti</span></div><div><strong>${eur(fat)}</strong><span>fatturato ${y}</span></div>${isAdmin()?`<div><strong>${eur(nf)}</strong><span>NF ${y}</span></div>`:''}<div><strong>${eur(inc)}</strong><span>da incassare</span></div><div><strong>${DB.quotes.filter(q=>q.stato==='Inviato').length}</strong><span>preventivi in attesa</span></div></div>
   <section class="card"><h2>Prossime visite</h2><ul class="list">${nx.map(r=>`<li><div><strong>${fmt(r.prossima)} · ${esc(cName(r.client_id))}</strong><small>dall’ultimo report del ${fmt(r.data)}</small></div>${r.prossima<today()?'<span class="tag t-ko">In ritardo</span>':''}</li>`).join('')||'<li>Nessuna visita in programma.</li>'}</ul></section>
   ${(()=>{ const m={}; DB.clients.forEach(c=>{ const k=c.fonte||'Da chiedere'; m[k]=(m[k]||0)+1; }); const t=DB.clients.length, rows=Object.entries(m).sort((a,b)=>b[1]-a[1]);
     return t?`<section class="card"><h2>Da dove arrivano i clienti</h2><ul class="list">${rows.map(([k,n])=>`<li><span>${esc(k)}</span><strong>${n} · ${Math.round(n/t*100)}%</strong></li>`).join('')}</ul></section>`:''; })()}
@@ -215,8 +247,9 @@ clienti(){ const f = edit&&edit.t==='c' ? (DB.clients.find(c=>c.id===edit.id)||{
   <ul class="list">${DB.clients.map(c=>`<li><div><strong>${esc(c.nome)}</strong><small>${esc(c.referente)} · ${esc(c.email)} · ${esc(c.telefono)}</small><small>${esc(c.indirizzo)} · pacchetto ${esc(c.pacchetto)} · ${c.fonte?'arrivato da '+esc(c.fonte)+(c.fonte_note?' ('+esc(c.fonte_note)+')':''):'<b>fonte da chiedere</b>'}</small></div><div class="row">${isAdmin()?`<span class="tag ${hasAccess(c)?'t-ok':'t-mu'}">${hasAccess(c)?'Area clienti attiva':'Senza accesso'}</span><button class="btn s" data-a="cedit" data-id="${c.id}">Modifica</button>`:''}</div></li>`).join('')||'<li>Nessun cliente. Aggiungi il primo.</li>'}</ul></section>`; },
 report(){ return `<section class="card"><h2>Report</h2><ul class="list">${DB.reports.map(r=>{const c=count(r);return `<li><div><strong>${fmt(r.data)} · ${esc(cName(r.client_id))}</strong><small>${esc(r.tipo)} · ${r.macchine.length} macchine: ${c.ok} OK, ${c.wa} da guardare, ${c.ko} ferme · ${esc(r.tecnico)}</small></div><div class="row"><button class="btn s" data-a="ropen" data-id="${r.id}">Apri</button><button class="btn s" data-a="rpdf" data-id="${r.id}">PDF</button></div></li>`}).join('')||'<li>Nessun report ancora.</li>'}</ul><div id="rv"></div></section>`; },
 preventivi(){ const q=draftQ;
-  return `<section class="card"><div class="mh"><h2>Preventivi</h2>${canWrite()?'<button class="btn s" data-a="qnew">+ Nuovo preventivo</button>':''}</div>
-  ${q?`<form class="panel" id="qf"><div class="g2"><div><label for="q_cli">Cliente</label><select id="q_cli">${sel(DB.clients.map(c=>[c.id,c.nome]),q.client_id)}</select></div><div><label for="q_num">Numero</label><input id="q_num" value="${esc(q.numero)}"></div><div><label for="q_dat">Data</label><input id="q_dat" type="date" value="${esc(q.data)}"></div><div><label for="q_val">Validità (giorni)</label><input id="q_val" type="number" min="1" value="${esc(q.validita||30)}"></div></div>
+  return `<section class="card"><div class="mh"><h2>Preventivi</h2>${canWrite()?'<div class="row"><button class="btn s" type="button" data-a="qfoto">Da foto o PDF</button><button class="btn s" data-a="qnew">+ Nuovo preventivo</button></div><input type="file" id="qfile" accept="image/*,application/pdf" aria-label="Foto o PDF del preventivo" hidden>':''}</div>
+  <p id="qread" role="status" style="margin:0"></p>
+  ${q?`<form class="panel" id="qf">${q.foto?fotoHTML(q):''}<div class="g2"><div><label for="q_cli">Cliente</label><select id="q_cli">${sel([...(q.foto&&isAdmin()&&!q.id?[[NEWC,'Nuovo cliente (dalla foto)']]:q.foto&&!q.client_id?[['','Scegli il cliente']]:[]),...DB.clients.map(c=>[c.id,c.nome])],q.client_id)}</select></div><div><label for="q_num">Numero</label><input id="q_num" value="${esc(q.numero)}"></div><div><label for="q_dat">Data</label><input id="q_dat" type="date" value="${esc(q.data)}"></div><div><label for="q_val">Validità (giorni)</label><input id="q_val" type="number" min="1" value="${esc(q.validita||30)}"></div></div>
   <div style="margin-top:12px"><label for="q_ogg">Descrizione in breve (riquadro in alto)</label><textarea id="q_ogg" placeholder="Diagnosi e riparazione di un’ellittica Kettler Cross 4.1 che non si accende.">${esc(q.oggetto)}</textarea></div>
   <h3 style="margin:14px 0 8px">Voci</h3><div class="row" style="font-size:13px;color:var(--mut);margin-bottom:4px"><span style="flex:3 1 220px">Voce</span><span style="flex:1 1 70px">Quantità</span><span style="flex:1 1 70px">Unità</span><span style="flex:1 1 100px">Prezzo unitario €</span><span style="width:70px"></span></div>
   <div id="qv">${q.voci.map((v,i)=>`<div class="row" style="margin-bottom:8px"><input aria-label="Voce" data-qv="${i}" data-k="d" value="${esc(v.d)}" style="flex:3 1 220px"><input aria-label="Quantità" type="number" min="0" step="0.1" data-qv="${i}" data-k="q" value="${v.q}" style="flex:1 1 70px"><select aria-label="Unità" data-qv="${i}" data-k="u" style="flex:1 1 70px">${sel([['',''],['h','ore (h)'],['km','km'],['pz','pezzi'],['gg','giorni']],v.u||'')}</select><input aria-label="Prezzo unitario in euro" type="number" min="0" step="0.01" data-qv="${i}" data-k="p" value="${v.p}" style="flex:1 1 100px"><button class="x" type="button" data-a="qvdel" data-i="${i}">Rimuovi</button></div>`).join('')}</div>
@@ -225,14 +258,16 @@ preventivi(){ const q=draftQ;
   <label for="q_nt">Nota sotto il totale</label><textarea id="q_nt">${esc(q.nota_totale)}</textarea>
   <div style="margin-top:12px"><label for="q_cond">Condizioni (una per riga; validità e regime forfettario si aggiungono da sole)</label><textarea id="q_cond" style="min-height:120px">${esc((q.condizioni||[]).join('\n'))}</textarea></div>
   <div style="margin-top:12px"><label for="q_note">Note interne o per il cliente (facoltative)</label><textarea id="q_note">${esc(q.note)}</textarea></div>
-  <div class="row" style="margin-top:12px"><button class="btn p" data-send="1">Salva e invia al cliente</button><button class="btn">Salva bozza</button><button class="btn" type="button" data-a="qprev">Anteprima</button><button class="btn" type="button" data-a="cancel">Chiudi</button></div><div id="qpv"></div></form>`:''}
+  ${q.foto?fattHTML(q):''}
+  <div class="row" style="margin-top:12px">${q.foto?'<button class="btn p">Registra tutto</button><button class="btn" data-send="1">Registra e mostra al cliente</button>':'<button class="btn p" data-send="1">Salva e invia al cliente</button><button class="btn">Salva bozza</button>'}<button class="btn" type="button" data-a="qprev">Anteprima</button><button class="btn" type="button" data-a="cancel">Chiudi</button></div><div id="qpv"></div></form>`:''}
   <ul class="list">${DB.quotes.map(q=>`<li><div><strong>${esc(q.numero)} · ${esc(cName(q.client_id))}</strong><small>${fmt(q.data)} · ${eur(qTot(q))}${q.risposta_at?` · risposta del ${fmtTs(q.risposta_at)}`:''}</small></div><div class="row">${qTag(q.stato)}${canWrite()&&!['Accettato','Rifiutato'].includes(q.stato)?`<button class="btn s" data-a="qedit" data-id="${q.id}">Modifica</button>`:''}<button class="btn s" data-a="qview" data-id="${q.id}">Apri</button><button class="btn s" data-a="qpdf" data-id="${q.id}">PDF</button>${isAdmin()?`<button class="btn s" data-a="qdel" data-id="${q.id}">Cancella</button>`:''}</div></li>`).join('')||'<li>Nessun preventivo.</li>'}</ul><div id="qvw"></div></section>`; },
 fatture(){ const nf=edit&&edit.t==='i';
   return `<section class="card"><div class="mh"><h2>Fatture</h2>${canWrite()?'<button class="btn s" data-a="inew">+ Registra fattura</button>':''}</div>
   <div class="note">Le fatture elettroniche si emettono con Fiscozen. Qui le registri per seguire incassi e scadenze, e il cliente ne vede una copia di cortesia.</div>
   ${nf?`<form class="panel" id="if"><div class="g2"><div><label for="i_cli">Cliente</label><select id="i_cli">${sel(DB.clients.map(c=>[c.id,c.nome]),'')}</select></div><div><label for="i_num">Numero</label><input id="i_num" value="${nextI()}" required></div><div><label for="i_dat">Data</label><input id="i_dat" type="date" value="${today()}"></div><div><label for="i_scad">Scadenza</label><input id="i_scad" type="date" value="${addDays(today(),30)}"></div><div><label for="i_desc">Descrizione</label><input id="i_desc" required></div><div><label for="i_imp">Importo (€)</label><input id="i_imp" type="number" step="0.01" min="0" required></div></div>
+  ${isAdmin()?'<label style="display:flex;gap:10px;align-items:center;margin-top:14px"><input type="checkbox" id="i_nf" style="width:24px;min-height:24px">NF: contala anche nella voce NF (la vedi solo tu)</label>':''}
   <div class="row" style="margin-top:12px"><button class="btn p">Registra</button><button class="btn" type="button" data-a="cancel">Annulla</button></div></form>`:''}
-  <ul class="list">${DB.invoices.map(i=>{const late=i.stato!=='Pagata'&&i.scadenza&&i.scadenza<today();return `<li><div><strong>${esc(i.numero)} · ${esc(cName(i.client_id))}</strong><small>${esc(i.descrizione)} · ${fmt(i.data)} · scade ${fmt(i.scadenza)}</small></div><div class="row"><strong class="num">${eur(i.importo)}</strong><span class="tag ${i.stato==='Pagata'?'t-ok':late?'t-ko':'t-wa'}">${i.stato==='Pagata'?'Pagata':late?'Scaduta':'Da pagare'}</span>${canWrite()&&i.stato!=='Pagata'?`<button class="btn s" data-a="ipaid" data-id="${i.id}">Segna pagata</button>`:''}<button class="btn s" data-a="ipdf" data-id="${i.id}">PDF</button></div></li>`}).join('')||'<li>Nessuna fattura registrata.</li>'}</ul></section>`; },
+  <ul class="list">${DB.invoices.map(i=>{const late=i.stato!=='Pagata'&&i.scadenza&&i.scadenza<today();return `<li><div><strong>${esc(i.numero)} · ${esc(cName(i.client_id))}</strong><small>${esc(i.descrizione)} · ${fmt(i.data)} · scade ${fmt(i.scadenza)}</small></div><div class="row"><strong class="num">${eur(i.importo)}</strong>${isAdmin()?`<button class="btn s" data-a="inf" data-id="${i.id}" aria-pressed="${isNF(i)}">${isNF(i)?'NF ✓':'Segna NF'}</button>`:''}<span class="tag ${i.stato==='Pagata'?'t-ok':late?'t-ko':'t-wa'}">${i.stato==='Pagata'?'Pagata':late?'Scaduta':'Da pagare'}</span>${canWrite()&&i.stato!=='Pagata'?`<button class="btn s" data-a="ipaid" data-id="${i.id}">Segna pagata</button>`:''}<button class="btn s" data-a="ipdf" data-id="${i.id}">PDF</button></div></li>`}).join('')||'<li>Nessuna fattura registrata.</li>'}</ul></section>`; },
 messaggi(){ if(!DB.clients.length) return '<section class="card"><h2>Messaggi</h2><p>Nessun cliente ancora.</p></section>';
   const cid = edit&&edit.t==='m' ? edit.id : (DB.messages.filter(m=>m.da==='cliente'&&!m.letto)[0]?.client_id || DB.clients[0].id), th=DB.messages.filter(m=>m.client_id===cid);
   if (canWrite() && th.some(m=>m.da==='cliente'&&!m.letto)) { th.forEach(m=>{ if(m.da==='cliente') m.letto=true; }); sb.from('messages').update({letto:true}).eq('client_id',cid).eq('da','cliente').eq('letto',false).then(({error})=>error&&console.error(error)); }
@@ -279,6 +314,7 @@ V.addEventListener('click', e => { const b=e.target.closest('button'); if(!b) re
   if (a==='rpdf') { pdfReport(find('reports')); return; }
   if (a==='qnew') { if(!DB.clients.length){toast('Prima registra un cliente');return} draftQ={id:null,client_id:DB.clients[0].id,numero:nextQ(),data:today(),validita:30,oggetto:'',voci:[{d:'Diritto di chiamata',q:1,u:'',p:30},{d:'Manodopera',q:1,u:'h',p:42.7}],nota_totale:Q_NOTA,condizioni:Q_COND.slice(),note:''}; }
   if (a==='qedit') { const q=find('quotes'); draftQ=JSON.parse(JSON.stringify(q)); if(!draftQ.condizioni?.length) draftQ.condizioni=Q_COND.slice(); }
+  if (a==='qfoto') { $('#qfile').click(); return; }
   if (a==='qpdf') { pdfQuote(find('quotes')); return; }
   if (a==='qdel') { const q=find('quotes');
     if (!b.dataset.sure) { b.dataset.sure='1'; b.textContent=q.stato==='Accettato'?'È già accettato: cancello?':q.stato==='Inviato'?'Sparisce anche al cliente: cancello?':'Confermi?'; setTimeout(()=>{ delete b.dataset.sure; b.textContent='Cancella'; },5000); return; }
@@ -291,6 +327,7 @@ V.addEventListener('click', e => { const b=e.target.closest('button'); if(!b) re
   if (a==='qview') { $('#qvw').innerHTML=`<div class="qwrap">${quoteHTML(find('quotes'))}</div>`; $('#qvw').scrollIntoView({behavior:'smooth'}); return; }
   if (a==='inew') { if(!DB.clients.length){toast('Prima registra un cliente');return} edit={t:'i'}; }
   if (a==='ipaid') return busy(async()=>{ const {error}=await sb.from('invoices').update({stato:'Pagata'}).eq('id',id); if(error) throw error; find('invoices').stato='Pagata'; toast('Fattura segnata come pagata'); });
+  if (a==='inf') { b.disabled=true; return busy(async()=>{ const on=isNF({id}); const {error}=on?await sb.from('fatture_nf').delete().eq('invoice_id',id):await sb.from('fatture_nf').insert({invoice_id:id}); if(error) throw error; await load(['fatture_nf']); toast(on?'Tolta dalle NF':'Segnata NF: resta anche nel fatturato'); }); }
   if (a==='ipdf') { pdfInvoice(find('invoices')); return; }
   if (a==='mth') edit={t:'m',id};
   if (a==='sigm') { sigMode=id; sigNew=''; }
@@ -308,6 +345,11 @@ V.addEventListener('change', async e => { const t=e.target; if (t.dataset.qv!==u
   if (t.id==='sigfont'||t.name==='sigcol') renderTyped(); });
 V.addEventListener('input', e => { if (e.target.id==='sigtxt') { clearTimeout(renderTyped.h); renderTyped.h=setTimeout(renderTyped,250); } });
 V.addEventListener('input', e => { const t=e.target; if (t.dataset.qv===undefined||!draftQ) return; qvSet(t); $('#qtot').textContent='Totale '+eur(qTot(draftQ)); });
+V.addEventListener('change', async e => { const t=e.target;
+  if (t.id==='q_cli'&&draftQ?.foto) { snapQ(); drawG(); return; }
+  if (t.id==='fi_on') { $('#fi_box').hidden=!t.checked; return; }
+  if (t.id!=='qfile'||!t.files[0]) return; const file=t.files[0], b=V.querySelector('[data-a=qfoto]'); t.value=''; b.disabled=true;
+  try { await readQuote(file); if (gTab==='preventivi') { drawG(); $('#qf')?.scrollIntoView({behavior:'smooth'}); } } catch(err) { fail(err,'Lettura non riuscita'); const r=$('#qread'); if(r) r.textContent='Lettura non riuscita: '+err.message+'.'; } finally { b.disabled=false; } });
 V.addEventListener('submit', e => { e.preventDefault(); const id=e.target.id, btn=e.submitter; if(btn) btn.disabled=true;
   busy(async () => {
     if (id==='cf') {
@@ -324,11 +366,12 @@ V.addEventListener('submit', e => { e.preventDefault(); const id=e.target.id, bt
       await load(['accessi']); edit=null;
     }
     if (id==='qf') {
-      const send=btn?.dataset.send; snapQ(); const rec={client_id:draftQ.client_id,numero:draftQ.numero,data:draftQ.data,validita:draftQ.validita,oggetto:draftQ.oggetto,nota_totale:draftQ.nota_totale,condizioni:draftQ.condizioni,note:draftQ.note,voci:draftQ.voci.filter(v=>String(v.d).trim()),stato:send?'Inviato':'Bozza'};
-      if (draftQ.id) { const {error}=await sb.from('quotes').update(rec).eq('id',draftQ.id); if(error) throw error; } else { const {error}=await sb.from('quotes').insert(rec); if(error) throw error; }
-      await load(['quotes']); draftQ=null; toast(send?'Preventivo inviato: il cliente lo vede nella sua area':'Bozza salvata');
+      const send=btn?.dataset.send, foto=draftQ.foto; snapQ(); const done=foto?[await saveFotoClient()]:[]; const rec={client_id:draftQ.client_id,numero:draftQ.numero,data:draftQ.data,validita:draftQ.validita,oggetto:draftQ.oggetto,nota_totale:draftQ.nota_totale,condizioni:draftQ.condizioni,note:draftQ.note,voci:draftQ.voci.filter(v=>String(v.d).trim()),stato:send?'Inviato':'Bozza'};
+      if (draftQ.id) { const {error}=await sb.from('quotes').update(rec).eq('id',draftQ.id); if(error) throw error; } else { const {data,error}=await sb.from('quotes').insert(rec).select('id').single(); if(error) throw error; draftQ.id=data.id; }
+      if (foto?.fattura.on) { const i=foto.fattura; if(!i.numero) throw new Error('scrivi il numero della fattura'); const {error}=await sb.from('invoices').insert({client_id:rec.client_id,numero:i.numero,data:i.data||today(),scadenza:i.scadenza||null,descrizione:`Preventivo ${rec.numero}${foto.macchina?' · '+foto.macchina:''}`,importo:i.importo===''?Math.round(qTot(rec)*100)/100:Number(i.importo)}); if(error) throw error; await load(['invoices']); done.push('fattura'); }
+      await load(['quotes']); draftQ=null; toast(foto?`Registrato: ${['preventivo '+rec.numero,...done.filter(Boolean)].join(', ')}${send?'. Il cliente lo vede nella sua area':''}`:send?'Preventivo inviato: il cliente lo vede nella sua area':'Bozza salvata');
     }
-    if (id==='if') { const {error}=await sb.from('invoices').insert({client_id:val('i_cli'),numero:val('i_num'),data:val('i_dat'),scadenza:val('i_scad')||null,descrizione:val('i_desc'),importo:Number(val('i_imp'))}); if(error) throw error; await load(['invoices']); edit=null; toast('Fattura registrata'); }
+    if (id==='if') { const nf=$('#i_nf')?.checked; const {data:inv,error}=await sb.from('invoices').insert({client_id:val('i_cli'),numero:val('i_num'),data:val('i_dat'),scadenza:val('i_scad')||null,descrizione:val('i_desc'),importo:Number(val('i_imp'))}).select('id').single(); if(error) throw error; edit=null; const mark=nf?await sb.from('fatture_nf').insert({invoice_id:inv.id}):{}; await load(['invoices','fatture_nf']); if(mark.error) throw new Error('fattura registrata, ma non segnata NF. Usa “Segna NF” nell’elenco'); toast(nf?'Fattura registrata e segnata NF':'Fattura registrata'); }
     if (id==='mf') { const cli=e.target.dataset.cli; const {error}=await sb.from('messages').insert({client_id:cli,da:'gymcare',autore:ME.nome,testo:val('mt'),letto:true}); if(error) throw error; await load(['messages']); edit={t:'m',id:cli}; }
     if (id==='uf') { const o={email:val('u_email').toLowerCase(),nome:val('u_nome'),ruolo:val('u_acc'),client_id:null}; const {error}=await sb.from('accessi').upsert(o); if(error) throw error; await load(['accessi']); edit=null; toast(`${o.nome}: ${ACC[o.ruolo]}. Entra da gymcarebfa.com/area-clienti con ${o.email}`); }
   }); });
@@ -443,7 +486,7 @@ $('#lf').onsubmit = async e => { e.preventDefault(); const b=e.submitter; b.disa
   const { error } = await sb.auth.signInWithOtp({ email: val('em').toLowerCase(), options: { emailRedirectTo: location.origin + location.pathname } });
   b.disabled=false;
   p.textContent = error ? 'Invio non riuscito: '+error.message+'. Riprova tra qualche minuto.' : 'Fatto! Controlla la posta (anche lo spam) e apri il link da questo dispositivo.'; };
-const logout = async () => { await sb.auth.signOut(); ME=null; DB={clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[]}; $('#bar').hidden=true; $('#tabs').hidden=true; $('#chpwd').hidden=true; show('login'); };
+const logout = async () => { await sb.auth.signOut(); ME=null; DB={clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[],fatture_nf:[]}; $('#bar').hidden=true; $('#tabs').hidden=true; $('#chpwd').hidden=true; show('login'); };
 $('#logout').onclick = logout; document.addEventListener('click', e => { if (e.target.closest('[data-logout]')) logout(); });
 
 let entered=false;
