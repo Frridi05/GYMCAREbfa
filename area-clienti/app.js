@@ -18,7 +18,7 @@ const ST = {ok:['OK','t-ok','c-ok'],wa:['Da tenere d’occhio','t-wa','c-wa'],ko
 const ACC = {admin:'Titolare (tutto)',modifica:'Gestionale: modifica',lettura:'Gestionale: sola lettura',report:'Solo report, niente gestionale'};
 const toast = t => { const e=$('#toast'); e.textContent=t; e.style.display='block'; clearTimeout(toast.h); toast.h=setTimeout(()=>e.style.display='none',3600); };
 const fail = (e, what) => { console.error(e); toast((what||'Operazione non riuscita')+': '+(e?.message||e)); };
-const FONTI = ['Passaparola di un cliente','Rivenditore o partner','Visita di persona','Google (ricerca o Maps)','Sito gymcarebfa.com','Pubblicità Google','Pubblicità Meta (Instagram/Facebook)','Instagram o TikTok','Volantino o biglietto','Altro'];
+const FONTI = ['Passaparola di un cliente','Rivenditore o partner','Visita di persona','Google (ricerca o Maps)','ChatGPT o altro assistente IA','Sito gymcarebfa.com','Pubblicità Google','Pubblicità Meta (Instagram/Facebook)','Instagram o TikTok','Volantino o biglietto','Altro'];
 const sel = (a,v) => a.map(([k,l])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(l)}</option>`).join('');
 const val = id => ($('#'+id)?.value ?? '').trim();
 
