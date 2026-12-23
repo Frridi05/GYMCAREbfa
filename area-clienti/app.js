@@ -23,7 +23,7 @@ const sel = (a,v) => a.map(([k,l])=>`<option value="${esc(k)}" ${k===v?'selected
 const val = id => ($('#'+id)?.value ?? '').trim();
 
 let ME = null;           // riga di accessi dell'utente collegato
-let DB = {clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[],fatture_nf:[]};
+let DB = {clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[],fatture_nf:[],recensioni:[]};
 const role = () => ME?.ruolo;
 const isAdmin = () => role()==='admin', canWrite = () => ['admin','modifica'].includes(role()), canRead = () => ['admin','modifica','lettura'].includes(role());
 const canReport = () => ['admin','modifica','report'].includes(role());
@@ -32,16 +32,20 @@ const qTot = q => (q.voci||[]).reduce((s,v)=>s+Number(v.q||0)*Number(v.p||0),0);
 const isNF = i => DB.fatture_nf.some(n=>n.invoice_id===i.id);
 const hasAccess = c => DB.accessi.some(a=>a.ruolo==='cliente'&&a.client_id===c.id);
 
+let recErr = '';
+
 /* ---------- caricamento dati ---------- */
-const TABLES = {clients:'nome', reports:'data', quotes:'created_at', invoices:'data', messages:'created_at', tickets:'created_at', accessi:'created_at', fatture_nf:'created_at'};
+const TABLES = {clients:'nome', reports:'data', quotes:'created_at', invoices:'data', messages:'created_at', tickets:'created_at', accessi:'created_at', fatture_nf:'created_at', recensioni:'created_at'};
 async function loadImp(){ const {data}=await sb.from('impostazioni').select('*').eq('id',1).maybeSingle(); DB.imp=data||{firma:'',firma_nome:'',firma_ruolo:'',firma_auto:false}; }
 async function load(names = Object.keys(TABLES)) {
   await Promise.all([names.length>1?loadImp():null, ...names.map(async t => {
     if (t==='accessi' && !isAdmin()) { DB.accessi = DB.accessi.length ? DB.accessi : []; return; }
     if (t==='fatture_nf' && !isAdmin()) return; // le NF le vede solo il titolare
+    if (t==='recensioni' && !isAdmin()) return;
     const asc = t==='clients' || t==='messages';
     const { data, error } = await sb.from(t).select('*').order(TABLES[t], { ascending: asc });
-    if (error) throw error;
+    if (t==='recensioni') recErr = error ? error.message : ''; // un problema qui non deve bloccare il gestionale
+    if (error && !(t==='recensioni' && names.length>1)) throw error;
     DB[t] = data || [];
   })]);
 }
@@ -229,6 +233,14 @@ const year = () => String(new Date().getFullYear());
 const nextQ = () => { const y=year(), ns=DB.quotes.map(q=>String(q.numero||'').match(/^(\d+)\/(\d{4})$/)).filter(m=>m&&m[2]===y).map(m=>Number(m[1])); const floor = y==='2026' ? 2 : 0; return `${Math.max(floor,...ns)+1}/${y}`; };
 const nextI = () => `${DB.invoices.filter(i=>String(i.data).startsWith(year())).length+1}/${year()}`;
 const qTag = s => `<span class="tag ${s==='Accettato'?'t-ok':s==='Rifiutato'?'t-ko':s==='Inviato'?'t-wa':'t-mu'}">${esc(s)}</span>`;
+/* recensioni: la provincia è quella del cliente, non il comune. Le province di REC_PAGINE hanno la loro pagina sul sito */
+const PROVINCE = 'Agrigento,Alessandria,Ancona,Aosta,Arezzo,Ascoli Piceno,Asti,Avellino,Bari,Barletta-Andria-Trani,Belluno,Benevento,Bergamo,Biella,Bologna,Bolzano,Brescia,Brindisi,Cagliari,Caltanissetta,Campobasso,Caserta,Catania,Catanzaro,Chieti,Como,Cosenza,Cremona,Crotone,Cuneo,Enna,Fermo,Ferrara,Firenze,Foggia,Forlì-Cesena,Frosinone,Genova,Gorizia,Grosseto,Imperia,Isernia,L’Aquila,La Spezia,Latina,Lecce,Lecco,Livorno,Lodi,Lucca,Macerata,Mantova,Massa-Carrara,Matera,Messina,Milano,Modena,Monza e Brianza,Napoli,Novara,Nuoro,Oristano,Padova,Palermo,Parma,Pavia,Perugia,Pesaro e Urbino,Pescara,Piacenza,Pisa,Pistoia,Pordenone,Potenza,Prato,Ragusa,Ravenna,Reggio Calabria,Reggio Emilia,Rieti,Rimini,Roma,Rovigo,Salerno,Sassari,Savona,Siena,Siracusa,Sondrio,Sud Sardegna,Taranto,Teramo,Terni,Torino,Trapani,Trento,Treviso,Trieste,Udine,Varese,Venezia,Verbano-Cusio-Ossola,Vercelli,Verona,Vibo Valentia,Vicenza,Viterbo'.split(',');
+const REC_PAGINE = ['Bologna','Firenze','Genova','Livorno','Lucca','Milano','Modena','Parma','Pisa','Pistoia','Prato','Reggio Emilia','Roma','Torino','Venezia','Verona'];
+const recDove = p => REC_PAGINE.includes(p) ? `in home e nella pagina di ${p}` : 'in home';
+const recStelle = n => '★'.repeat(n)+'☆'.repeat(5-n);
+const recAbbrevia = n => { const w=n.trim().split(/\s+/); return w.length<2||/\.$/.test(w[w.length-1]) ? w.join(' ') : w.slice(0,-1).join(' ')+' '+w[w.length-1][0].toUpperCase()+'.'; };
+const recForm = () => ({nome:val('r_nome'),provincia:val('r_prov'),stelle:Number(val('r_st')),testo:val('r_testo').replace(/^[“"]+|[”"]+$/g,'').trim()});
+const recAnteprima = () => { const o=recForm(), b=$('#r_ant'); if(b) b.innerHTML=o.testo?`<span style="color:#f5b301;font-size:20px">${recStelle(o.stelle)}</span><strong>“${esc(o.testo)}”</strong><small>${esc([o.nome||'Nome',o.provincia].filter(Boolean).join(', '))} · recensione su Google</small><small>Si vede ${esc(recDove(o.provincia))}</small>`:'<small>Scrivi il testo e qui vedi come viene sul sito.</small>'; };
 const staff = () => DB.accessi.filter(a=>a.ruolo!=='cliente');
 const G = {
 panoramica(){ const y=year(), ofY=DB.invoices.filter(i=>String(i.data).startsWith(y)), sum=a=>a.reduce((s,i)=>s+Number(i.importo),0), fat=sum(ofY), nf=sum(ofY.filter(isNF)), inc=DB.invoices.filter(i=>i.stato!=='Pagata').reduce((s,i)=>s+Number(i.importo),0);
@@ -275,6 +287,14 @@ messaggi(){ if(!DB.clients.length) return '<section class="card"><h2>Messaggi</h
   <div class="chat" id="chat">${th.map(m=>`<div class="msg ${m.da==='gymcare'?'me':''}">${esc(m.testo)}<small>${m.da==='gymcare'?'GymCare'+(m.autore?' · '+esc(m.autore):''):esc(cName(m.client_id))} · ${fmtTs(m.created_at)}</small></div>`).join('')||'<p style="color:var(--mut)">Nessun messaggio.</p>'}</div>
   ${canWrite()?`<form id="mf" class="row" data-cli="${cid}"><input id="mt" aria-label="Scrivi un messaggio" placeholder="Scrivi a ${esc(cName(cid))}…" style="flex:1 1 240px" required maxlength="4000"><button class="btn p">Invia</button></form>`:''}</section>`; },
 segnalazioni(){ return `<section class="card"><h2>Segnalazioni guasti</h2><ul class="list">${DB.tickets.map(k=>`<li><div><strong>${esc(cName(k.client_id))} · ${esc(k.macchina)}</strong><small>${esc(k.urgenza)} · ${fmtTs(k.created_at)}</small><small>${esc(k.descrizione)}</small></div><div class="row"><span class="tag ${k.stato==='Aperta'?'t-ko':'t-ok'}">${esc(k.stato)}</span>${canWrite()&&k.stato==='Aperta'?`<button class="btn s" data-a="kclose" data-id="${k.id}">Segna risolta</button>`:''}</div></li>`).join('')||'<li>Nessuna segnalazione.</li>'}</ul></section>`; },
+recensioni(){ const f = edit&&edit.t==='r' ? (edit.v||DB.recensioni.find(r=>r.id===edit.id)||{nome:'',provincia:'',stelle:5,testo:''}) : null;
+  return `<section class="card"><div class="mh"><h2>Recensioni</h2>${recErr?'':'<button class="btn s" type="button" data-a="rnew">+ Nuova recensione</button>'}</div>
+  ${recErr?`<div class="note">Le recensioni non si caricano: ${esc(recErr)}</div>`:'<div class="note">Quello che salvi qui va subito sul sito: in home e, se c’è, nella pagina della provincia.</div>'}
+  ${f?`<form class="panel" id="rf"><div class="g2"><div><label for="r_nome">Nome del cliente</label><input id="r_nome" value="${esc(f.nome)}" placeholder="Mario Rossi" maxlength="60" autocomplete="off" required><small style="color:var(--mut)">Il cognome diventa l’iniziale: Mario R.</small></div><div><label for="r_prov">Provincia</label><select id="r_prov" required><option value="">Scegli la provincia</option>${sel(PROVINCE.map(p=>[p,p]),f.provincia)}</select><small style="color:var(--mut)">Quella del cliente, non il comune: San Felice sul Panaro è Modena.</small></div><div><label for="r_st">Stelle</label><select id="r_st">${sel([5,4,3,2,1].map(n=>[n,`${recStelle(n)} (${n})`]),f.stelle)}</select></div></div>
+  <div style="margin-top:12px"><label for="r_testo">Testo, parola per parola da Google</label><textarea id="r_testo" style="min-height:120px" maxlength="2000" required>${esc(f.testo)}</textarea></div>
+  <div id="r_ant" class="recant" aria-live="polite"></div>
+  <div class="row" style="margin-top:12px"><button class="btn p">${edit.id?'Salva modifiche':'Pubblica sul sito'}</button><button class="btn" type="button" data-a="cancel">Annulla</button></div></form>`:''}
+  <ul class="list">${DB.recensioni.map(r=>`<li><div style="flex:1 1 260px"><strong>${esc(r.nome)}, ${esc(r.provincia)}</strong> <span style="color:#f5b301" role="img" aria-label="${r.stelle} stelle su 5">${recStelle(r.stelle)}</span><small>“${esc(r.testo)}”</small><small>Si vede ${esc(recDove(r.provincia))}</small></div><div class="row"><button class="btn s" type="button" data-a="redit" data-id="${r.id}">Modifica</button><button class="btn s" type="button" data-a="rdel" data-id="${r.id}">Cancella</button></div></li>`).join('')||(recErr?'':'<li>Nessuna recensione.</li>')}</ul></section>`; },
 firma(){ const im=DB.imp||{}, m=sigMode;
   return `<section class="card"><h2>La tua firma</h2><p style="margin-top:0;color:var(--mut)">Va in automatico su ogni preventivo, nello spazio “Per GymCare”. Puoi disegnarla, caricarne una foto o scriverla con un carattere a mano.</p>
   <div class="sigprev">${im.firma?`<img src="${im.firma}" alt="Firma attuale">`:'<span style="color:var(--mut)">Nessuna firma salvata</span>'}<div>${esc(im.firma_nome)}${im.firma_ruolo?' · '+esc(im.firma_ruolo):''}</div></div>
@@ -294,13 +314,15 @@ utenti(){ const f = edit&&edit.t==='u' ? (DB.accessi.find(u=>u.email===edit.id)|
   <div class="row" style="margin-top:12px"><button class="btn p">Salva</button><button class="btn" type="button" data-a="cancel">Annulla</button>${f.email?`<button class="btn" type="button" data-a="udel" data-id="${esc(f.email)}">Togli l’accesso</button>`:''}</div></form>`:''}
   <ul class="list">${staff().map(u=>`<li><div><strong>${esc(u.nome)}</strong><small>${esc(u.email)}</small></div><div class="row"><span class="tag ${u.ruolo==='admin'?'t-ok':u.ruolo==='modifica'?'t-wa':'t-mu'}">${ACC[u.ruolo]}</span>${u.ruolo!=='admin'?`<button class="btn s" data-a="uedit" data-id="${esc(u.email)}">Cambia</button>`:''}</div></li>`).join('')}</ul></section>`; }
 };
-const LBL = {panoramica:'Panoramica',clienti:'Clienti',report:'Report',preventivi:'Preventivi',fatture:'Fatture',messaggi:'Messaggi',segnalazioni:'Segnalazioni',utenti:'Tecnici e accessi',firma:'Firma'};
-const drawG = () => { const v=$('#v-gestionale'); if ((gTab==='utenti'||gTab==='firma')&&!isAdmin()) gTab='panoramica';
+const LBL = {panoramica:'Panoramica',clienti:'Clienti',report:'Report',preventivi:'Preventivi',fatture:'Fatture',messaggi:'Messaggi',segnalazioni:'Segnalazioni',utenti:'Tecnici e accessi',firma:'Firma',recensioni:'Recensioni'};
+const SOLO_TITOLARE = ['utenti','firma','recensioni'];
+const drawG = () => { const v=$('#v-gestionale'); if (SOLO_TITOLARE.includes(gTab)&&!isAdmin()) gTab='panoramica';
   const unread=DB.messages.filter(m=>m.da==='cliente'&&!m.letto).length, open=DB.tickets.filter(k=>k.stato==='Aperta').length;
-  v.innerHTML = `${role()==='lettura'?'<div class="note">Accesso in sola lettura: vedi tutto, ma non puoi modificare.</div>':''}<div class="sub" role="toolbar" aria-label="Sezioni del gestionale">${Object.keys(G).filter(k=>(k!=='utenti'&&k!=='firma')||isAdmin()).map(k=>`<button type="button" data-g="${k}" aria-pressed="${k===gTab}">${LBL[k]}${k==='messaggi'&&unread?`<span class="badge">${unread}</span>`:''}${k==='segnalazioni'&&open?`<span class="badge">${open}</span>`:''}</button>`).join('')}</div>${G[gTab]()}`;
+  v.innerHTML = `${role()==='lettura'?'<div class="note">Accesso in sola lettura: vedi tutto, ma non puoi modificare.</div>':''}<div class="sub" role="toolbar" aria-label="Sezioni del gestionale">${Object.keys(G).filter(k=>!SOLO_TITOLARE.includes(k)||isAdmin()).map(k=>`<button type="button" data-g="${k}" aria-pressed="${k===gTab}">${LBL[k]}${k==='messaggi'&&unread?`<span class="badge">${unread}</span>`:''}${k==='segnalazioni'&&open?`<span class="badge">${open}</span>`:''}</button>`).join('')}</div>${G[gTab]()}`;
   const ch=$('#chat'); if (ch) ch.scrollTop=ch.scrollHeight;
   if (gTab==='firma' && sigMode==='draw' && $('#sigpad')) sigPadG=makePad($('#sigpad'));
-  if (gTab==='firma' && sigMode==='type') renderTyped(); };
+  if (gTab==='firma' && sigMode==='type') renderTyped();
+  if (gTab==='recensioni') recAnteprima(); };
 const renderTyped = async () => { sigTyped={t:val('sigtxt')||sigTyped.t, f:val('sigfont')||sigTyped.f, c:document.querySelector('input[name=sigcol]:checked')?.value||sigTyped.c}; if(!sigTyped.t) return; sigNew=await typedSig(sigTyped.t,sigTyped.f,sigTyped.c); const b=$('#signew'); if(b) b.innerHTML=`<img src="${sigNew}" alt="Nuova firma">`; };
 const V = $('#v-gestionale');
 const busy = async (fn) => { try { await fn(); } catch (e) { fail(e); } drawG(); };
@@ -336,6 +358,11 @@ V.addEventListener('click', e => { const b=e.target.closest('button'); if(!b) re
   if (a==='sigsave') return busy(async()=>{ if(sigMode==='draw'&&!sigNew&&sigPadG?.used()) sigNew=sigPadG.data(); const upd={firma_nome:val('signome'),firma_ruolo:val('sigruolo'),firma_auto:$('#sigauto').checked,updated_at:new Date().toISOString()}; if(sigNew) upd.firma=sigNew; const {data,error}=await sb.from('impostazioni').update(upd).eq('id',1).select().single(); if(error) throw error; DB.imp=data; sigNew=''; toast('Firma salvata: da ora compare sui preventivi'); });
   if (a==='sigdel') return busy(async()=>{ const {data,error}=await sb.from('impostazioni').update({firma:''}).eq('id',1).select().single(); if(error) throw error; DB.imp=data; toast('Firma tolta'); });
   if (a==='kclose') return busy(async()=>{ const {error}=await sb.from('tickets').update({stato:'Risolta'}).eq('id',id); if(error) throw error; find('tickets').stato='Risolta'; toast('Segnalazione chiusa'); });
+  if (a==='rnew') edit={t:'r',id:''}; if (a==='redit') edit={t:'r',id};
+  if (a==='rdel') {
+    if (!b.dataset.sure) { b.dataset.sure='1'; b.textContent='Sparisce dal sito: cancello?'; setTimeout(()=>{ delete b.dataset.sure; b.textContent='Cancella'; },5000); return; }
+    b.disabled=true; if(edit?.t==='r'&&$('#rf')) edit.v=recForm();
+    return busy(async()=>{ const {data,error}=await sb.from('recensioni').delete().eq('id',id).select('id'); if(error) throw error; if(!data.length) throw new Error('la recensione non c’è più o non hai il permesso'); DB.recensioni=DB.recensioni.filter(r=>r.id!==id); if(edit?.id===id) edit=null; toast('Recensione tolta dal sito'); }); }
   if (a==='unew') edit={t:'u',id:''}; if (a==='uedit') edit={t:'u',id};
   if (a==='udel') return busy(async()=>{ const {error}=await sb.from('accessi').delete().eq('email',id); if(error) throw error; DB.accessi=DB.accessi.filter(u=>u.email!==id); edit=null; toast('Accesso tolto'); });
   drawG(); });
@@ -373,8 +400,15 @@ V.addEventListener('submit', e => { e.preventDefault(); const id=e.target.id, bt
     }
     if (id==='if') { const nf=$('#i_nf')?.checked; const {data:inv,error}=await sb.from('invoices').insert({client_id:val('i_cli'),numero:val('i_num'),data:val('i_dat'),scadenza:val('i_scad')||null,descrizione:val('i_desc'),importo:Number(val('i_imp'))}).select('id').single(); if(error) throw error; edit=null; const mark=nf?await sb.from('fatture_nf').insert({invoice_id:inv.id}):{}; await load(['invoices','fatture_nf']); if(mark.error) throw new Error('fattura registrata, ma non segnata NF. Usa “Segna NF” nell’elenco'); toast(nf?'Fattura registrata e segnata NF':'Fattura registrata'); }
     if (id==='mf') { const cli=e.target.dataset.cli; const {error}=await sb.from('messages').insert({client_id:cli,da:'gymcare',autore:ME.nome,testo:val('mt'),letto:true}); if(error) throw error; await load(['messages']); edit={t:'m',id:cli}; }
+    if (id==='rf') { const o=recForm(); edit.v=o; if(!o.nome||!o.testo) throw new Error('scrivi nome e testo');
+      const {data,error}=edit.id?await sb.from('recensioni').update(o).eq('id',edit.id).select('id'):await sb.from('recensioni').insert(o).select('id'); if(error) throw error; if(!data.length) throw new Error('la recensione non c’è più o non hai il permesso');
+      edit=null; await load(['recensioni']); toast(`Recensione online: si vede ${recDove(o.provincia)}`); }
     if (id==='uf') { const o={email:val('u_email').toLowerCase(),nome:val('u_nome'),ruolo:val('u_acc'),client_id:null}; const {error}=await sb.from('accessi').upsert(o); if(error) throw error; await load(['accessi']); edit=null; toast(`${o.nome}: ${ACC[o.ruolo]}. Entra da gymcarebfa.com/area-clienti con ${o.email}`); }
   }); });
+
+V.addEventListener('input', e => { if (e.target.closest('#rf')) recAnteprima(); });
+/* il cognome si abbrevia una volta sola: se poi lo riscrivi a mano resta come vuoi tu */
+V.addEventListener('change', e => { if (e.target.id==='r_nome'&&edit&&!edit.abb) { const n=recAbbrevia(e.target.value); if(n!==e.target.value.trim()) edit.abb=true; e.target.value=n; } if (e.target.closest('#rf')) recAnteprima(); });
 
 /* ---------- area cliente ---------- */
 let cTab='panoramica', cMap={}, accMode='draw', accPad=null;
@@ -486,7 +520,7 @@ $('#lf').onsubmit = async e => { e.preventDefault(); const b=e.submitter; b.disa
   const { error } = await sb.auth.signInWithOtp({ email: val('em').toLowerCase(), options: { emailRedirectTo: location.origin + location.pathname } });
   b.disabled=false;
   p.textContent = error ? 'Invio non riuscito: '+error.message+'. Riprova tra qualche minuto.' : 'Fatto! Controlla la posta (anche lo spam) e apri il link da questo dispositivo.'; };
-const logout = async () => { await sb.auth.signOut(); ME=null; DB={clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[],fatture_nf:[]}; $('#bar').hidden=true; $('#tabs').hidden=true; $('#chpwd').hidden=true; show('login'); };
+const logout = async () => { await sb.auth.signOut(); ME=null; DB={clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[],fatture_nf:[],recensioni:[]}; $('#bar').hidden=true; $('#tabs').hidden=true; $('#chpwd').hidden=true; show('login'); };
 $('#logout').onclick = logout; document.addEventListener('click', e => { if (e.target.closest('[data-logout]')) logout(); });
 
 let entered=false;

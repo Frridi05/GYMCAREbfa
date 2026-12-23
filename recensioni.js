@@ -1,18 +1,24 @@
-/* Elenco unico delle recensioni Google: tutte in home, e nella pagina di ogni città quelle della sua provincia.
-   Per aggiungerne una: copia una riga, cambia provincia, nome, stelle e testo (parola per parola da Google).
-   provincia = la PROVINCIA del cliente, non il comune (San Felice sul Panaro -> "Modena").
-   Compare accanto al nome. Se non è sicura lascia "": la recensione resta solo in home, senza provincia. */
-const RECENSIONI = [
+/* Recensioni Google: tutte in home, e nella pagina di ogni città quelle della sua provincia.
+   Si aggiungono, modificano e cancellano dall'area staff (Gestionale > Recensioni): il sito le legge da lì.
+   L'elenco qui sotto è solo la copia di riserva, usata se il database non risponde.
+   provincia = la PROVINCIA del cliente, non il comune (San Felice sul Panaro -> "Modena"). */
+const RISERVA = [
   { provincia: "Modena", nome: "Vittorio C.", stelle: 5, testo: "Cortesia, puntualità, disponibilità e competenza. Sicuramente consigliato." },
   { provincia: "Bari", nome: "Francesco D.", stelle: 5, testo: "Persone molto preparate e professionali" },
 ];
 
-(() => {
+(async () => {
   const box = document.querySelector("#recensioni[data-provincia]");
   if (!box) return;
+  let elenco = RISERVA;
+  try {
+    const r = await fetch("https://clwzjyhlfedrtqthobxn.supabase.co/rest/v1/recensioni?select=provincia,nome,stelle,testo&order=created_at.desc", {
+      headers: { apikey: "sb_publishable__c9SLXYOysvxB4jusT3B5g_XthHXEpg" }, signal: AbortSignal.timeout(5000) });
+    if (r.ok) elenco = await r.json();
+  } catch (_) { /* resta la copia di riserva */ }
   const chiave = s => s.toLowerCase().replace(/\s+/g, "-");
   const dove = box.dataset.provincia;
-  const mie = dove === "tutte" ? RECENSIONI : RECENSIONI.filter(r => chiave(r.provincia) === dove);
+  const mie = dove === "tutte" ? elenco : elenco.filter(r => chiave(r.provincia) === dove);
   if (!mie.length) return;
   const css = document.createElement("style");
   css.textContent = `.rvg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px;margin:20px 0 0}
