@@ -23,20 +23,22 @@ const sel = (a,v) => a.map(([k,l])=>`<option value="${esc(k)}" ${k===v?'selected
 const val = id => ($('#'+id)?.value ?? '').trim();
 
 let ME = null;           // riga di accessi dell'utente collegato
-let DB = {clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[]};
+let DB = {clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[],fatture_nf:[]};
 const role = () => ME?.ruolo;
 const isAdmin = () => role()==='admin', canWrite = () => ['admin','modifica'].includes(role()), canRead = () => ['admin','modifica','lettura'].includes(role());
 const canReport = () => ['admin','modifica','report'].includes(role());
 const cName = id => DB.clients.find(c=>c.id===id)?.nome || '—';
 const qTot = q => (q.voci||[]).reduce((s,v)=>s+Number(v.q||0)*Number(v.p||0),0);
+const isNF = i => DB.fatture_nf.some(n=>n.invoice_id===i.id);
 const hasAccess = c => DB.accessi.some(a=>a.ruolo==='cliente'&&a.client_id===c.id);
 
 /* ---------- caricamento dati ---------- */
-const TABLES = {clients:'nome', reports:'data', quotes:'created_at', invoices:'data', messages:'created_at', tickets:'created_at', accessi:'created_at'};
+const TABLES = {clients:'nome', reports:'data', quotes:'created_at', invoices:'data', messages:'created_at', tickets:'created_at', accessi:'created_at', fatture_nf:'created_at'};
 async function loadImp(){ const {data}=await sb.from('impostazioni').select('*').eq('id',1).maybeSingle(); DB.imp=data||{firma:'',firma_nome:'',firma_ruolo:'',firma_auto:false}; }
 async function load(names = Object.keys(TABLES)) {
   await Promise.all([names.length>1?loadImp():null, ...names.map(async t => {
     if (t==='accessi' && !isAdmin()) { DB.accessi = DB.accessi.length ? DB.accessi : []; return; }
+    if (t==='fatture_nf' && !isAdmin()) return; // le NF le vede solo il titolare
     const asc = t==='clients' || t==='messages';
     const { data, error } = await sb.from(t).select('*').order(TABLES[t], { ascending: asc });
     if (error) throw error;
@@ -229,10 +231,10 @@ const nextI = () => `${DB.invoices.filter(i=>String(i.data).startsWith(year())).
 const qTag = s => `<span class="tag ${s==='Accettato'?'t-ok':s==='Rifiutato'?'t-ko':s==='Inviato'?'t-wa':'t-mu'}">${esc(s)}</span>`;
 const staff = () => DB.accessi.filter(a=>a.ruolo!=='cliente');
 const G = {
-panoramica(){ const y=year(), fat=DB.invoices.filter(i=>String(i.data).startsWith(y)).reduce((s,i)=>s+Number(i.importo),0), inc=DB.invoices.filter(i=>i.stato!=='Pagata').reduce((s,i)=>s+Number(i.importo),0);
+panoramica(){ const y=year(), ofY=DB.invoices.filter(i=>String(i.data).startsWith(y)), sum=a=>a.reduce((s,i)=>s+Number(i.importo),0), fat=sum(ofY), nf=sum(ofY.filter(isNF)), inc=DB.invoices.filter(i=>i.stato!=='Pagata').reduce((s,i)=>s+Number(i.importo),0);
   const last=new Map(); DB.reports.forEach(r=>{ if(!last.has(r.client_id)||last.get(r.client_id).data<r.data) last.set(r.client_id,r); });
   const nx=[...last.values()].filter(r=>r.prossima).sort((a,b)=>a.prossima<b.prossima?-1:1);
-  return `<div class="kpi"><div><strong>${DB.clients.length}</strong><span>clienti</span></div><div><strong>${eur(fat)}</strong><span>fatturato ${y}</span></div><div><strong>${eur(inc)}</strong><span>da incassare</span></div><div><strong>${DB.quotes.filter(q=>q.stato==='Inviato').length}</strong><span>preventivi in attesa</span></div></div>
+  return `<div class="kpi${isAdmin()?' k5':''}"><div><strong>${DB.clients.length}</strong><span>clienti</span></div><div><strong>${eur(fat)}</strong><span>fatturato ${y}</span></div>${isAdmin()?`<div><strong>${eur(nf)}</strong><span>NF ${y}</span></div>`:''}<div><strong>${eur(inc)}</strong><span>da incassare</span></div><div><strong>${DB.quotes.filter(q=>q.stato==='Inviato').length}</strong><span>preventivi in attesa</span></div></div>
   <section class="card"><h2>Prossime visite</h2><ul class="list">${nx.map(r=>`<li><div><strong>${fmt(r.prossima)} · ${esc(cName(r.client_id))}</strong><small>dall’ultimo report del ${fmt(r.data)}</small></div>${r.prossima<today()?'<span class="tag t-ko">In ritardo</span>':''}</li>`).join('')||'<li>Nessuna visita in programma.</li>'}</ul></section>
   ${(()=>{ const m={}; DB.clients.forEach(c=>{ const k=c.fonte||'Da chiedere'; m[k]=(m[k]||0)+1; }); const t=DB.clients.length, rows=Object.entries(m).sort((a,b)=>b[1]-a[1]);
     return t?`<section class="card"><h2>Da dove arrivano i clienti</h2><ul class="list">${rows.map(([k,n])=>`<li><span>${esc(k)}</span><strong>${n} · ${Math.round(n/t*100)}%</strong></li>`).join('')}</ul></section>`:''; })()}
@@ -263,8 +265,9 @@ fatture(){ const nf=edit&&edit.t==='i';
   return `<section class="card"><div class="mh"><h2>Fatture</h2>${canWrite()?'<button class="btn s" data-a="inew">+ Registra fattura</button>':''}</div>
   <div class="note">Le fatture elettroniche si emettono con Fiscozen. Qui le registri per seguire incassi e scadenze, e il cliente ne vede una copia di cortesia.</div>
   ${nf?`<form class="panel" id="if"><div class="g2"><div><label for="i_cli">Cliente</label><select id="i_cli">${sel(DB.clients.map(c=>[c.id,c.nome]),'')}</select></div><div><label for="i_num">Numero</label><input id="i_num" value="${nextI()}" required></div><div><label for="i_dat">Data</label><input id="i_dat" type="date" value="${today()}"></div><div><label for="i_scad">Scadenza</label><input id="i_scad" type="date" value="${addDays(today(),30)}"></div><div><label for="i_desc">Descrizione</label><input id="i_desc" required></div><div><label for="i_imp">Importo (€)</label><input id="i_imp" type="number" step="0.01" min="0" required></div></div>
+  ${isAdmin()?'<label style="display:flex;gap:10px;align-items:center;margin-top:14px"><input type="checkbox" id="i_nf" style="width:24px;min-height:24px">NF: contala anche nella voce NF (la vedi solo tu)</label>':''}
   <div class="row" style="margin-top:12px"><button class="btn p">Registra</button><button class="btn" type="button" data-a="cancel">Annulla</button></div></form>`:''}
-  <ul class="list">${DB.invoices.map(i=>{const late=i.stato!=='Pagata'&&i.scadenza&&i.scadenza<today();return `<li><div><strong>${esc(i.numero)} · ${esc(cName(i.client_id))}</strong><small>${esc(i.descrizione)} · ${fmt(i.data)} · scade ${fmt(i.scadenza)}</small></div><div class="row"><strong class="num">${eur(i.importo)}</strong><span class="tag ${i.stato==='Pagata'?'t-ok':late?'t-ko':'t-wa'}">${i.stato==='Pagata'?'Pagata':late?'Scaduta':'Da pagare'}</span>${canWrite()&&i.stato!=='Pagata'?`<button class="btn s" data-a="ipaid" data-id="${i.id}">Segna pagata</button>`:''}<button class="btn s" data-a="ipdf" data-id="${i.id}">PDF</button></div></li>`}).join('')||'<li>Nessuna fattura registrata.</li>'}</ul></section>`; },
+  <ul class="list">${DB.invoices.map(i=>{const late=i.stato!=='Pagata'&&i.scadenza&&i.scadenza<today();return `<li><div><strong>${esc(i.numero)} · ${esc(cName(i.client_id))}</strong><small>${esc(i.descrizione)} · ${fmt(i.data)} · scade ${fmt(i.scadenza)}</small></div><div class="row"><strong class="num">${eur(i.importo)}</strong>${isAdmin()?`<button class="btn s" data-a="inf" data-id="${i.id}" aria-pressed="${isNF(i)}">${isNF(i)?'NF ✓':'Segna NF'}</button>`:''}<span class="tag ${i.stato==='Pagata'?'t-ok':late?'t-ko':'t-wa'}">${i.stato==='Pagata'?'Pagata':late?'Scaduta':'Da pagare'}</span>${canWrite()&&i.stato!=='Pagata'?`<button class="btn s" data-a="ipaid" data-id="${i.id}">Segna pagata</button>`:''}<button class="btn s" data-a="ipdf" data-id="${i.id}">PDF</button></div></li>`}).join('')||'<li>Nessuna fattura registrata.</li>'}</ul></section>`; },
 messaggi(){ if(!DB.clients.length) return '<section class="card"><h2>Messaggi</h2><p>Nessun cliente ancora.</p></section>';
   const cid = edit&&edit.t==='m' ? edit.id : (DB.messages.filter(m=>m.da==='cliente'&&!m.letto)[0]?.client_id || DB.clients[0].id), th=DB.messages.filter(m=>m.client_id===cid);
   if (canWrite() && th.some(m=>m.da==='cliente'&&!m.letto)) { th.forEach(m=>{ if(m.da==='cliente') m.letto=true; }); sb.from('messages').update({letto:true}).eq('client_id',cid).eq('da','cliente').eq('letto',false).then(({error})=>error&&console.error(error)); }
@@ -324,6 +327,7 @@ V.addEventListener('click', e => { const b=e.target.closest('button'); if(!b) re
   if (a==='qview') { $('#qvw').innerHTML=`<div class="qwrap">${quoteHTML(find('quotes'))}</div>`; $('#qvw').scrollIntoView({behavior:'smooth'}); return; }
   if (a==='inew') { if(!DB.clients.length){toast('Prima registra un cliente');return} edit={t:'i'}; }
   if (a==='ipaid') return busy(async()=>{ const {error}=await sb.from('invoices').update({stato:'Pagata'}).eq('id',id); if(error) throw error; find('invoices').stato='Pagata'; toast('Fattura segnata come pagata'); });
+  if (a==='inf') { b.disabled=true; return busy(async()=>{ const on=isNF({id}); const {error}=on?await sb.from('fatture_nf').delete().eq('invoice_id',id):await sb.from('fatture_nf').insert({invoice_id:id}); if(error) throw error; await load(['fatture_nf']); toast(on?'Tolta dalle NF':'Segnata NF: resta anche nel fatturato'); }); }
   if (a==='ipdf') { pdfInvoice(find('invoices')); return; }
   if (a==='mth') edit={t:'m',id};
   if (a==='sigm') { sigMode=id; sigNew=''; }
@@ -367,7 +371,7 @@ V.addEventListener('submit', e => { e.preventDefault(); const id=e.target.id, bt
       if (foto?.fattura.on) { const i=foto.fattura; if(!i.numero) throw new Error('scrivi il numero della fattura'); const {error}=await sb.from('invoices').insert({client_id:rec.client_id,numero:i.numero,data:i.data||today(),scadenza:i.scadenza||null,descrizione:`Preventivo ${rec.numero}${foto.macchina?' · '+foto.macchina:''}`,importo:i.importo===''?Math.round(qTot(rec)*100)/100:Number(i.importo)}); if(error) throw error; await load(['invoices']); done.push('fattura'); }
       await load(['quotes']); draftQ=null; toast(foto?`Registrato: ${['preventivo '+rec.numero,...done.filter(Boolean)].join(', ')}${send?'. Il cliente lo vede nella sua area':''}`:send?'Preventivo inviato: il cliente lo vede nella sua area':'Bozza salvata');
     }
-    if (id==='if') { const {error}=await sb.from('invoices').insert({client_id:val('i_cli'),numero:val('i_num'),data:val('i_dat'),scadenza:val('i_scad')||null,descrizione:val('i_desc'),importo:Number(val('i_imp'))}); if(error) throw error; await load(['invoices']); edit=null; toast('Fattura registrata'); }
+    if (id==='if') { const nf=$('#i_nf')?.checked; const {data:inv,error}=await sb.from('invoices').insert({client_id:val('i_cli'),numero:val('i_num'),data:val('i_dat'),scadenza:val('i_scad')||null,descrizione:val('i_desc'),importo:Number(val('i_imp'))}).select('id').single(); if(error) throw error; edit=null; const mark=nf?await sb.from('fatture_nf').insert({invoice_id:inv.id}):{}; await load(['invoices','fatture_nf']); if(mark.error) throw new Error('fattura registrata, ma non segnata NF. Usa “Segna NF” nell’elenco'); toast(nf?'Fattura registrata e segnata NF':'Fattura registrata'); }
     if (id==='mf') { const cli=e.target.dataset.cli; const {error}=await sb.from('messages').insert({client_id:cli,da:'gymcare',autore:ME.nome,testo:val('mt'),letto:true}); if(error) throw error; await load(['messages']); edit={t:'m',id:cli}; }
     if (id==='uf') { const o={email:val('u_email').toLowerCase(),nome:val('u_nome'),ruolo:val('u_acc'),client_id:null}; const {error}=await sb.from('accessi').upsert(o); if(error) throw error; await load(['accessi']); edit=null; toast(`${o.nome}: ${ACC[o.ruolo]}. Entra da gymcarebfa.com/area-clienti con ${o.email}`); }
   }); });
@@ -482,7 +486,7 @@ $('#lf').onsubmit = async e => { e.preventDefault(); const b=e.submitter; b.disa
   const { error } = await sb.auth.signInWithOtp({ email: val('em').toLowerCase(), options: { emailRedirectTo: location.origin + location.pathname } });
   b.disabled=false;
   p.textContent = error ? 'Invio non riuscito: '+error.message+'. Riprova tra qualche minuto.' : 'Fatto! Controlla la posta (anche lo spam) e apri il link da questo dispositivo.'; };
-const logout = async () => { await sb.auth.signOut(); ME=null; DB={clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[]}; $('#bar').hidden=true; $('#tabs').hidden=true; $('#chpwd').hidden=true; show('login'); };
+const logout = async () => { await sb.auth.signOut(); ME=null; DB={clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[],fatture_nf:[]}; $('#bar').hidden=true; $('#tabs').hidden=true; $('#chpwd').hidden=true; show('login'); };
 $('#logout').onclick = logout; document.addEventListener('click', e => { if (e.target.closest('[data-logout]')) logout(); });
 
 let entered=false;
