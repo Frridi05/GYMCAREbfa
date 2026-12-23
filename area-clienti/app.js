@@ -230,6 +230,8 @@ const saveFotoClient = async () => { const f=draftQ.foto, c=f.cliente; if(!draft
 /* ---------- gestionale ---------- */
 // Panoramica: il riquadro del fatturato comprende le NF solo se il titolare accende il pulsante (scelta ricordata sul dispositivo)
 let conNF = (() => { try { return localStorage.getItem('gc_con_nf')==='1'; } catch(_) { return false; } })();
+const fatturati = () => { const y=year(), ofY=DB.invoices.filter(i=>String(i.data).startsWith(y)), sum=a=>a.reduce((s,i)=>s+Number(i.importo),0), fat=sum(ofY), nf=sum(ofY.filter(isNF));
+  return {y, nf, mostrato:isAdmin()&&!conNF?fat-nf:fat, etichetta:`fatturato ${y}${isAdmin()?(conNF?' (con NF)':' (senza NF)'):''}`}; };
 let gTab='panoramica', edit=null, draftQ=null, sigMode='draw', sigNew='', sigPadG=null, sigTyped={t:'Basit Frridi Abdul',f:'Great Vibes',c:'#0e0f14'};
 const year = () => String(new Date().getFullYear());
 const nextQ = () => { const y=year(), ns=DB.quotes.map(q=>String(q.numero||'').match(/^(\d+)\/(\d{4})$/)).filter(m=>m&&m[2]===y).map(m=>Number(m[1])); const floor = y==='2026' ? 2 : 0; return `${Math.max(floor,...ns)+1}/${y}`; };
@@ -266,10 +268,10 @@ const recForm = () => ({nome:val('r_nome'),provincia:val('r_prov'),stelle:Number
 const recAnteprima = () => { const o=recForm(), b=$('#r_ant'); if(b) b.innerHTML=o.testo?`<span style="color:#f5b301;font-size:20px">${recStelle(o.stelle)}</span><strong>“${esc(o.testo)}”</strong><small>${esc([o.nome||'Nome',o.provincia].filter(Boolean).join(', '))} · recensione su Google</small><small>Si vede ${esc(recDove(o.provincia))}</small>`:'<small>Scrivi il testo e qui vedi come viene sul sito.</small>'; };
 const staff = () => DB.accessi.filter(a=>a.ruolo!=='cliente');
 const G = {
-panoramica(){ const y=year(), ofY=DB.invoices.filter(i=>String(i.data).startsWith(y)), sum=a=>a.reduce((s,i)=>s+Number(i.importo),0), fat=sum(ofY), nf=sum(ofY.filter(isNF)), inc=DB.invoices.filter(i=>i.stato!=='Pagata').reduce((s,i)=>s+Number(i.importo),0);
+panoramica(){ const {y,nf,mostrato,etichetta}=fatturati(), inc=DB.invoices.filter(i=>i.stato!=='Pagata').reduce((s,i)=>s+Number(i.importo),0);
   const last=new Map(); DB.reports.forEach(r=>{ if(!last.has(r.client_id)||last.get(r.client_id).data<r.data) last.set(r.client_id,r); });
   const nx=[...last.values()].filter(r=>r.prossima).sort((a,b)=>a.prossima<b.prossima?-1:1);
-  return `<div class="kpi${isAdmin()?' k5':''}"><div><strong>${DB.clients.length}</strong><span>clienti</span></div><div><strong>${eur(isAdmin()&&!conNF?fat-nf:fat)}</strong><span>fatturato ${y}${isAdmin()?(conNF?' (con NF)':' (senza NF)'):''}</span></div>${isAdmin()?`<div><strong>${eur(nf)}</strong><span>NF ${y}</span></div>`:''}<div><strong>${eur(inc)}</strong><span>da incassare</span></div><div><strong>${DB.quotes.filter(q=>q.stato==='Inviato').length}</strong><span>preventivi in attesa</span></div></div>${isAdmin()?`<div class="row" style="margin-bottom:16px"><button class="btn s" type="button" data-a="nftot">${conNF?'Togli NF dal fatturato':'Includi NF nel fatturato'}</button></div>`:''}
+  return `<div class="kpi${isAdmin()?' k5':''}"><div><strong>${DB.clients.length}</strong><span>clienti</span></div><div><strong>${eur(mostrato)}</strong><span>${etichetta}</span></div>${isAdmin()?`<div><strong>${eur(nf)}</strong><span>NF ${y}</span></div>`:''}<div><strong>${eur(inc)}</strong><span>da incassare</span></div><div><strong>${DB.quotes.filter(q=>q.stato==='Inviato').length}</strong><span>preventivi in attesa</span></div></div>${isAdmin()?`<div class="row" style="margin-bottom:16px"><button class="btn s" type="button" data-a="nftot">${conNF?'Togli NF dal fatturato':'Includi NF nel fatturato'}</button><button class="btn s" type="button" data-a="schermo">Modalità fatturati</button></div>`:''}
   <section class="card"><h2>Prossime visite</h2><ul class="list">${nx.map(r=>`<li><div><strong>${fmt(r.prossima)} · ${esc(cName(r.client_id))}</strong><small>dall’ultimo report del ${fmt(r.data)}</small></div>${r.prossima<today()?'<span class="tag t-ko">In ritardo</span>':''}</li>`).join('')||'<li>Nessuna visita in programma.</li>'}</ul></section>
   ${(()=>{ const m={}; DB.clients.forEach(c=>{ const k=c.fonte||'Da chiedere'; m[k]=(m[k]||0)+1; }); const t=DB.clients.length, rows=Object.entries(m).sort((a,b)=>b[1]-a[1]);
     return t?`<section class="card"><h2>Da dove arrivano i clienti</h2><ul class="list">${rows.map(([k,n])=>`<li><span>${esc(k)}</span><strong>${n} · ${Math.round(n/t*100)}%</strong></li>`).join('')}</ul></section>`:''; })()}
@@ -339,6 +341,33 @@ utenti(){ const f = edit&&edit.t==='u' ? (DB.accessi.find(u=>u.email===edit.id)|
 };
 const LBL = {panoramica:'Panoramica',clienti:'Clienti',report:'Report',preventivi:'Preventivi',fatture:'Fatture',messaggi:'Messaggi',segnalazioni:'Segnalazioni',utenti:'Tecnici e accessi',firma:'Firma',recensioni:'Recensioni'};
 const SOLO_TITOLARE = ['utenti','firma','recensioni'];
+/* modalità fatturati: un solo numero a schermo intero, per i display grandi (solo titolare) */
+let sch=null;
+const drawSchermo = () => { if(!sch) return; const f=fatturati(), nf=sch.v==='nf', n=eur(nf?f.nf:f.mostrato);
+  const num=sch.el.querySelector('.sch-n'); num.textContent=n; num.style.setProperty('--n',n.length);
+  sch.el.querySelector('.sch-l').textContent = nf?`NF ${f.y}`:f.etichetta;
+  sch.el.querySelector('.sch-t').textContent = `Aggiornato alle ${sch.ora}`;
+  sch.el.querySelectorAll('[data-s]').forEach(b=>{ b.setAttribute('aria-pressed',b.dataset.s===sch.v); b.textContent=b.dataset.s==='nf'?`NF ${f.y}`:`Fatturato ${f.y}`; }); };
+const oraOra = () => new Date().toTimeString().slice(0,5);
+const chiudiSchermo = () => { if(!sch) return; const x=sch; sch=null; clearInterval(x.giro); clearTimeout(x.fermo); x.stop.abort(); x.lock?.release().catch(()=>{});
+  if (document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+  x.el.remove(); x.sotto.forEach(e=>e.inert=false); document.documentElement.style.overflow=''; if(!$('#v-gestionale').hidden) drawG(); $('[data-a=schermo]')?.focus(); };
+const apriSchermo = () => { if(sch||!isAdmin()) return; const el=document.createElement('div'), stop=new AbortController(), on={signal:stop.signal};
+  el.className='schermo'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true'); el.setAttribute('aria-label','Modalità fatturati');
+  el.innerHTML='<div class="sch-c"><div class="sch-l"></div><div class="sch-n"></div></div><div class="sch-b"><button type="button" data-s="fat"></button><button type="button" data-s="nf"></button><span class="sch-t"></span><button type="button" data-s-esci>Esci</button></div>';
+  let v='fat'; try { if(localStorage.getItem('gc_schermo')==='nf') v='nf'; } catch(_){}
+  const sotto=[...document.body.children].filter(e=>!e.inert); sotto.forEach(e=>e.inert=true); document.body.append(el); document.documentElement.style.overflow='hidden';
+  sch={el,stop,sotto,v,ora:oraOra()}; drawSchermo(); el.querySelector(`[data-s=${v}]`).focus();
+  // i comandi spariscono dopo 4 secondi fermi e tornano appena si muove o si tocca qualcosa
+  const mosso=()=>{ if(!sch) return; el.classList.remove('fermo'); clearTimeout(sch.fermo); sch.fermo=setTimeout(()=>el.classList.add('fermo'),4000); };
+  ['pointermove','pointerdown','keydown'].forEach(t=>document.addEventListener(t,mosso,on)); mosso();
+  el.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.s===undefined){ chiudiSchermo(); return; } sch.v=b.dataset.s; try{localStorage.setItem('gc_schermo',sch.v)}catch(_){} drawSchermo(); });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape') chiudiSchermo(); },on);
+  let intero=false; document.addEventListener('fullscreenchange',()=>{ if(document.fullscreenElement) intero=true; else if(intero) chiudiSchermo(); },on);
+  document.documentElement.requestFullscreen?.().catch(()=>{}); // su iPhone non c'è: il riquadro copre comunque la pagina
+  const sveglio=async()=>{ try { const l=await navigator.wakeLock?.request('screen'); if(l){ if(sch?.el===el) sch.lock=l; else l.release(); } } catch(_){} }; sveglio();
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) sveglio(); },on);
+  sch.giro=setInterval(async()=>{ try { await load(['invoices','fatture_nf']); if(sch?.el===el) { sch.ora=oraOra(); drawSchermo(); } } catch(e) { console.error(e); } },60000); };
 const drawG = () => { const v=$('#v-gestionale'); if (SOLO_TITOLARE.includes(gTab)&&!isAdmin()) gTab='panoramica';
   const unread=DB.messages.filter(m=>m.da==='cliente'&&!m.letto).length, open=DB.tickets.filter(k=>k.stato==='Aperta').length;
   v.innerHTML = `${role()==='lettura'?'<div class="note">Accesso in sola lettura: vedi tutto, ma non puoi modificare.</div>':''}<div class="sub" role="toolbar" aria-label="Sezioni del gestionale">${Object.keys(G).filter(k=>!SOLO_TITOLARE.includes(k)||isAdmin()).map(k=>`<button type="button" data-g="${k}" aria-pressed="${k===gTab}">${LBL[k]}${k==='messaggi'&&unread?`<span class="badge">${unread}</span>`:''}${k==='segnalazioni'&&open?`<span class="badge">${open}</span>`:''}</button>`).join('')}</div>${G[gTab]()}`;
@@ -381,6 +410,7 @@ V.addEventListener('click', e => { const b=e.target.closest('button'); if(!b) re
   if (a==='qview') { $('#qvw').innerHTML=`<div class="qwrap">${quoteHTML(find('quotes'))}</div>`; $('#qvw').scrollIntoView({behavior:'smooth'}); return; }
   if (a==='inew') { if(!DB.clients.length){toast('Prima registra un cliente');return} edit={t:'i'}; }
   if (a==='ipaid') return busy(async()=>{ const {error}=await sb.from('invoices').update({stato:'Pagata'}).eq('id',id); if(error) throw error; find('invoices').stato='Pagata'; toast('Fattura segnata come pagata'); });
+  if (a==='schermo') { apriSchermo(); return; }
   if (a==='nftot') { conNF=!conNF; try { localStorage.setItem('gc_con_nf',conNF?'1':'0'); } catch(_){} }
   if (a==='inf') { b.disabled=true; return busy(async()=>{ const on=isNF({id}); const {error}=on?await sb.from('fatture_nf').delete().eq('invoice_id',id):await sb.from('fatture_nf').insert({invoice_id:id}); if(error) throw error; await load(['fatture_nf']); toast(on?'Tolta dalle NF':'Segnata NF'); }); }
   if (a==='ipdf') { pdfInvoice(find('invoices')); return; }
@@ -559,7 +589,7 @@ $('#logout').onclick = logout; document.addEventListener('click', e => { if (e.t
 let entered=false;
 sb.auth.onAuthStateChange((ev, session) => {
   if (session && !entered) { entered=true; setTimeout(()=>enter(session),0); }
-  if (!session) { entered=false; if (!ME) show('login'); }
+  if (!session) { chiudiSchermo(); entered=false; if (!ME) show('login'); }
 });
 sb.auth.getSession().then(({data}) => { if (!data.session) show('login'); });
 })();

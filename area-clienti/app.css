@@ -125,3 +125,12 @@ table{width:100%;border-collapse:collapse;font-size:15px}td,th{border-bottom:1px
 .qdoc .qsig{display:block;height:64px;max-width:260px;object-fit:contain;object-position:left bottom;margin-bottom:4px}
 @media(max-width:900px){.kpi.k5{grid-template-columns:1fr 1fr}.kpi.k5 div:last-child{grid-column:1/-1}}
 .recant{border:1px solid var(--line);border-left:4px solid var(--acc);background:var(--card);padding:14px 16px;margin-top:12px;display:grid;gap:4px;overflow-wrap:anywhere}.recant small{color:var(--mut)}
+.schermo{position:fixed;inset:0;z-index:20;background:#0e0f14;color:#fff;display:flex;flex-direction:column;padding:max(16px,3vmin)}
+.sch-c{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.sch-l{font-size:clamp(20px,5vmin,96px);line-height:1.2;color:var(--acc);font-weight:700}
+.sch-n{font-family:Oswald,sans-serif;font-weight:700;line-height:1.15;white-space:nowrap;font-size:min(calc(90vw / (var(--n) * .5)),58vh)}
+.sch-b{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:center;transition:opacity .3s}
+.sch-b button{min-height:48px;padding:0 18px;background:none;color:#fff;border:2px solid #5b6670;font-weight:700;cursor:pointer}
+.sch-b button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#0e0f14}
+.sch-t{color:#9aa6ae;font-size:15px}
+.schermo.fermo{cursor:none}.schermo.fermo .sch-b{opacity:0}
