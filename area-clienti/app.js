@@ -228,6 +228,8 @@ const saveFotoClient = async () => { const f=draftQ.foto, c=f.cliente; if(!draft
   return ''; };
 
 /* ---------- gestionale ---------- */
+// Panoramica: il riquadro del fatturato comprende le NF solo se il titolare accende il pulsante (scelta ricordata sul dispositivo)
+let conNF = (() => { try { return localStorage.getItem('gc_con_nf')==='1'; } catch(_) { return false; } })();
 let gTab='panoramica', edit=null, draftQ=null, sigMode='draw', sigNew='', sigPadG=null, sigTyped={t:'Basit Frridi Abdul',f:'Great Vibes',c:'#0e0f14'};
 const year = () => String(new Date().getFullYear());
 const nextQ = () => { const y=year(), ns=DB.quotes.map(q=>String(q.numero||'').match(/^(\d+)\/(\d{4})$/)).filter(m=>m&&m[2]===y).map(m=>Number(m[1])); const floor = y==='2026' ? 2 : 0; return `${Math.max(floor,...ns)+1}/${y}`; };
@@ -267,7 +269,7 @@ const G = {
 panoramica(){ const y=year(), ofY=DB.invoices.filter(i=>String(i.data).startsWith(y)), sum=a=>a.reduce((s,i)=>s+Number(i.importo),0), fat=sum(ofY), nf=sum(ofY.filter(isNF)), inc=DB.invoices.filter(i=>i.stato!=='Pagata').reduce((s,i)=>s+Number(i.importo),0);
   const last=new Map(); DB.reports.forEach(r=>{ if(!last.has(r.client_id)||last.get(r.client_id).data<r.data) last.set(r.client_id,r); });
   const nx=[...last.values()].filter(r=>r.prossima).sort((a,b)=>a.prossima<b.prossima?-1:1);
-  return `<div class="kpi${isAdmin()?' k5':''}"><div><strong>${DB.clients.length}</strong><span>clienti</span></div><div><strong>${eur(fat)}</strong><span>fatturato ${y}</span></div>${isAdmin()?`<div><strong>${eur(nf)}</strong><span>NF ${y}</span></div>`:''}<div><strong>${eur(inc)}</strong><span>da incassare</span></div><div><strong>${DB.quotes.filter(q=>q.stato==='Inviato').length}</strong><span>preventivi in attesa</span></div></div>
+  return `<div class="kpi${isAdmin()?' k5':''}"><div><strong>${DB.clients.length}</strong><span>clienti</span></div><div><strong>${eur(isAdmin()&&!conNF?fat-nf:fat)}</strong><span>fatturato ${y}${isAdmin()?(conNF?' (con NF)':' (senza NF)'):''}</span></div>${isAdmin()?`<div><strong>${eur(nf)}</strong><span>NF ${y}</span></div>`:''}<div><strong>${eur(inc)}</strong><span>da incassare</span></div><div><strong>${DB.quotes.filter(q=>q.stato==='Inviato').length}</strong><span>preventivi in attesa</span></div></div>${isAdmin()?`<div class="row" style="margin-bottom:16px"><button class="btn s" type="button" data-a="nftot">${conNF?'Togli NF dal fatturato':'Includi NF nel fatturato'}</button></div>`:''}
   <section class="card"><h2>Prossime visite</h2><ul class="list">${nx.map(r=>`<li><div><strong>${fmt(r.prossima)} · ${esc(cName(r.client_id))}</strong><small>dall’ultimo report del ${fmt(r.data)}</small></div>${r.prossima<today()?'<span class="tag t-ko">In ritardo</span>':''}</li>`).join('')||'<li>Nessuna visita in programma.</li>'}</ul></section>
   ${(()=>{ const m={}; DB.clients.forEach(c=>{ const k=c.fonte||'Da chiedere'; m[k]=(m[k]||0)+1; }); const t=DB.clients.length, rows=Object.entries(m).sort((a,b)=>b[1]-a[1]);
     return t?`<section class="card"><h2>Da dove arrivano i clienti</h2><ul class="list">${rows.map(([k,n])=>`<li><span>${esc(k)}</span><strong>${n} · ${Math.round(n/t*100)}%</strong></li>`).join('')}</ul></section>`:''; })()}
@@ -379,7 +381,8 @@ V.addEventListener('click', e => { const b=e.target.closest('button'); if(!b) re
   if (a==='qview') { $('#qvw').innerHTML=`<div class="qwrap">${quoteHTML(find('quotes'))}</div>`; $('#qvw').scrollIntoView({behavior:'smooth'}); return; }
   if (a==='inew') { if(!DB.clients.length){toast('Prima registra un cliente');return} edit={t:'i'}; }
   if (a==='ipaid') return busy(async()=>{ const {error}=await sb.from('invoices').update({stato:'Pagata'}).eq('id',id); if(error) throw error; find('invoices').stato='Pagata'; toast('Fattura segnata come pagata'); });
-  if (a==='inf') { b.disabled=true; return busy(async()=>{ const on=isNF({id}); const {error}=on?await sb.from('fatture_nf').delete().eq('invoice_id',id):await sb.from('fatture_nf').insert({invoice_id:id}); if(error) throw error; await load(['fatture_nf']); toast(on?'Tolta dalle NF':'Segnata NF: resta anche nel fatturato'); }); }
+  if (a==='nftot') { conNF=!conNF; try { localStorage.setItem('gc_con_nf',conNF?'1':'0'); } catch(_){} }
+  if (a==='inf') { b.disabled=true; return busy(async()=>{ const on=isNF({id}); const {error}=on?await sb.from('fatture_nf').delete().eq('invoice_id',id):await sb.from('fatture_nf').insert({invoice_id:id}); if(error) throw error; await load(['fatture_nf']); toast(on?'Tolta dalle NF':'Segnata NF'); }); }
   if (a==='ipdf') { pdfInvoice(find('invoices')); return; }
   if (a==='mth') edit={t:'m',id};
   if (a==='sigm') { sigMode=id; sigNew=''; }
