@@ -134,3 +134,4 @@ table{width:100%;border-collapse:collapse;font-size:15px}td,th{border-bottom:1px
 .sch-b button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#0e0f14}
 .sch-t{color:#9aa6ae;font-size:15px}
 .schermo.fermo{cursor:none}.schermo.fermo .sch-b{opacity:0}
+.boll{display:inline-block;width:.75em;height:.75em;border-radius:50%;margin-left:.45em;vertical-align:-.03em}.boll.si{background:#1fae54}.boll.no{background:#e03b2f}

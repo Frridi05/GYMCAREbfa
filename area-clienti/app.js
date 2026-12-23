@@ -231,7 +231,7 @@ const saveFotoClient = async () => { const f=draftQ.foto, c=f.cliente; if(!draft
 // Panoramica: il riquadro del fatturato comprende le NF solo se il titolare accende il pulsante (scelta ricordata sul dispositivo)
 let conNF = (() => { try { return localStorage.getItem('gc_con_nf')==='1'; } catch(_) { return false; } })();
 const fatturati = () => { const y=year(), ofY=DB.invoices.filter(i=>String(i.data).startsWith(y)), sum=a=>a.reduce((s,i)=>s+Number(i.importo),0), fat=sum(ofY), nf=sum(ofY.filter(isNF));
-  return {y, nf, mostrato:isAdmin()&&!conNF?fat-nf:fat, etichetta:`fatturato ${y}${isAdmin()?(conNF?' (con NF)':' (senza NF)'):''}`}; };
+  return {y, nf, mostrato:isAdmin()&&!conNF?fat-nf:fat, etichetta:`fatturato ${y}${isAdmin()?`<i class="boll ${conNF?'si':'no'}" role="img" aria-label="${conNF?'con NF':'senza NF'}" title="${conNF?'NF comprese':'NF escluse'}"></i>`:''}`}; };
 let gTab='panoramica', edit=null, draftQ=null, sigMode='draw', sigNew='', sigPadG=null, sigTyped={t:'Basit Frridi Abdul',f:'Great Vibes',c:'#0e0f14'};
 const year = () => String(new Date().getFullYear());
 const nextQ = () => { const y=year(), ns=DB.quotes.map(q=>String(q.numero||'').match(/^(\d+)\/(\d{4})$/)).filter(m=>m&&m[2]===y).map(m=>Number(m[1])); const floor = y==='2026' ? 2 : 0; return `${Math.max(floor,...ns)+1}/${y}`; };
@@ -345,7 +345,7 @@ const SOLO_TITOLARE = ['utenti','firma','recensioni'];
 let sch=null;
 const drawSchermo = () => { if(!sch) return; const f=fatturati(), nf=sch.v==='nf', n=eur(nf?f.nf:f.mostrato);
   const num=sch.el.querySelector('.sch-n'); num.textContent=n; num.style.setProperty('--n',n.length);
-  sch.el.querySelector('.sch-l').textContent = nf?`NF ${f.y}`:f.etichetta;
+  sch.el.querySelector('.sch-l').innerHTML = nf?`NF ${f.y}`:f.etichetta;
   sch.el.querySelector('.sch-t').textContent = `Aggiornato alle ${sch.ora}`;
   sch.el.querySelectorAll('[data-s]').forEach(b=>{ b.setAttribute('aria-pressed',b.dataset.s===sch.v); b.textContent=b.dataset.s==='nf'?`NF ${f.y}`:`Fatturato ${f.y}`; }); };
 const oraOra = () => new Date().toTimeString().slice(0,5);
