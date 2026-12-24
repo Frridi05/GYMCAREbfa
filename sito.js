@@ -29,7 +29,7 @@ function provenienza(a){let u;try{u=new URL(a.getAttribute("href"),location.href
  if(citta()&&!u.searchParams.has("citta"))u.searchParams.set("citta",citta());
  a.href=u.href}
 const css=`
-.gcb{position:fixed;left:20px;bottom:20px;width:min(460px,calc(100vw - 300px));z-index:2147483000;background:#0e0f14;color:#fff;font:16px/1.4 "Space Grotesk",system-ui,sans-serif;padding:18px 20px;border-top:3px solid #02d2e3;display:flex;gap:14px 20px;align-items:center;flex-wrap:wrap}
+.gcb{position:fixed;right:20px;bottom:92px;width:400px;z-index:2147483000;background:#0e0f14;color:#fff;font:16px/1.4 "Space Grotesk",system-ui,sans-serif;padding:18px 20px;border-top:3px solid #02d2e3;display:flex;gap:14px 20px;align-items:center;flex-wrap:wrap}
 .gcb p{margin:0;flex:1 1 100%;text-transform:none}.gcb a{color:#02d2e3;text-decoration:underline}
 .gcb div{display:flex;gap:12px;flex-wrap:wrap}
 .gcb button{font:700 17px "Space Grotesk",system-ui,sans-serif;min-height:46px;padding:0 24px;cursor:pointer;border:2px solid #02d2e3;background:#02d2e3;color:#0e0f14}
