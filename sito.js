@@ -18,11 +18,23 @@ window.gcLead=t=>gtag("event","generate_lead",{form_name:t});
 document.addEventListener("click",e=>{const a=e.target.closest("a");if(!a)return;const h=a.getAttribute("href")||"";
  if(h.startsWith("tel:"))gtag("event","click_to_call");else if(h.includes("wa.me"))gtag("event","click_whatsapp");
  if(a.hasAttribute("data-cookie-reset")){e.preventDefault();banner(true)}});
+/* Da dove parte la richiesta: la pagina va nel link ai moduli e nel testo WhatsApp, senza salvare nulla nel browser */
+const MODULI=/^\/(preventivo|appuntamento|informazioni|registrazione|ricontatto)(\.html)?$/;
+const citta=()=>document.body.dataset.citta||"";
+const pagina=()=>location.pathname.replace(/^\/|\.html$/g,"").replace(/^index$/,"")||"home";
+function provenienza(a){let u;try{u=new URL(a.getAttribute("href"),location.href)}catch(_){return}
+ if(u.host==="wa.me"){if(!u.searchParams.has("text"))a.href=u.origin+u.pathname+"?text="+encodeURIComponent("Ciao GymCare, vi scrivo dal sito"+(citta()?" (pagina "+citta()+")":"")+".");return}
+ if(u.origin!==location.origin||!MODULI.test(u.pathname)||u.searchParams.has("da"))return;
+ u.searchParams.set("da",MODULI.test(location.pathname)?new URLSearchParams(location.search).get("da")||pagina():pagina());
+ if(citta()&&!u.searchParams.has("citta"))u.searchParams.set("citta",citta());
+ a.href=u.href}
 const css=`
-.gcb{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;background:#0e0f14;color:#fff;font:17px/1.45 "Space Grotesk",system-ui,sans-serif;padding:20px clamp(16px,3vw,40px) calc(20px + env(safe-area-inset-bottom));border-top:3px solid #02d2e3;display:flex;gap:20px;align-items:center;flex-wrap:wrap}
-.gcb p{margin:0;flex:1 1 420px;text-transform:none}.gcb a{color:#02d2e3;text-decoration:underline}
+.gcb{position:fixed;right:20px;bottom:92px;width:400px;z-index:2147483000;background:#0e0f14;color:#fff;font:16px/1.4 "Space Grotesk",system-ui,sans-serif;padding:18px 20px;border-top:3px solid #02d2e3;display:flex;gap:14px 20px;align-items:center;flex-wrap:wrap}
+.gcb p{margin:0;flex:1 1 100%;text-transform:none}.gcb a{color:#02d2e3;text-decoration:underline}
 .gcb div{display:flex;gap:12px;flex-wrap:wrap}
-.gcb button{font:700 17px "Space Grotesk",system-ui,sans-serif;min-height:52px;padding:0 26px;cursor:pointer;border:2px solid #02d2e3;background:#02d2e3;color:#0e0f14}
+.gcb button{font:700 17px "Space Grotesk",system-ui,sans-serif;min-height:46px;padding:0 24px;cursor:pointer;border:2px solid #02d2e3;background:#02d2e3;color:#0e0f14}
+/* su telefono sta sopra la barra Chiama / WhatsApp / Preventivo, senza coprirla */
+@media(max-width:820px){.gcb{left:0;width:auto;right:0;bottom:calc(56px + env(safe-area-inset-bottom));padding:10px 14px;gap:10px;font-size:14px;line-height:1.35}.gcb div{width:100%;gap:10px}.gcb button{flex:1;min-height:44px;font-size:15px}}
 .gcb button.n{background:transparent;color:#fff}
 .gcb button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .gcq{position:fixed;z-index:2147482000;display:flex;font:700 17px "Space Grotesk",system-ui,sans-serif;text-transform:uppercase}
@@ -42,7 +54,7 @@ const st2=document.createElement("style");st2.textContent=css;document.head.appe
 function banner(force){
  if(!force&&get())return;document.querySelector(".gcb")?.remove();
  const d=document.createElement("div");d.className="gcb";d.setAttribute("role","dialog");d.setAttribute("aria-label","Cookie");
- d.innerHTML='<p>Usiamo strumenti di misurazione (Google Analytics e Metricool) per capire come viene usato il sito, solo se sei d’accordo. Puoi cambiare idea quando vuoi. <a href="privacy.html#cookie">Informativa</a></p><div><button type="button" data-v="ok">Accetta</button><button type="button" class="n" data-v="no">Rifiuta</button></div>';
+ d.innerHTML='<p>Possiamo misurare le visite con Google Analytics e Metricool? Solo se accetti. <a href="privacy.html#cookie">Informativa</a></p><div><button type="button" data-v="ok">Accetta</button><button type="button" class="n" data-v="no">Rifiuta</button></div>';
  d.addEventListener("click",e=>{const v=e.target.dataset&&e.target.dataset.v;if(!v)return;const was=get();set(v);d.remove();if(v==="ok")start();else if(was==="ok"){gtag("consent","update",st("denied"));location.reload()}});
  document.body.append(d);
 }
@@ -70,6 +82,6 @@ function home(){
  let tk=false;const upd=()=>{tk=false;b.classList.toggle("on",scrollY>500)};
  addEventListener("scroll",()=>{if(!tk){tk=true;requestAnimationFrame(upd)}},{passive:true});upd();
 }
-const go=()=>{tema();bar();home();banner(false)};
+const go=()=>{tema();bar();home();banner(false);document.querySelectorAll("a[href]").forEach(provenienza)};
 document.readyState==="loading"?document.addEventListener("DOMContentLoaded",go):go();
 })();
