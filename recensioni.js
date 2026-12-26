@@ -1,4 +1,5 @@
-/* Recensioni Google: tutte in home, e nella pagina di ogni città quelle della sua provincia.
+/* Recensioni Google: tutte in home, e nella pagina di ogni città quelle della sua provincia
+   (se non ce ne sono, le ultime tre delle altre province).
    Si aggiungono, modificano e cancellano dall'area staff (Gestionale > Recensioni): il sito le legge da lì.
    L'elenco qui sotto è solo la copia di riserva, usata se il database non risponde.
    provincia = la PROVINCIA del cliente, non il comune (San Felice sul Panaro -> "Modena"). */
@@ -18,7 +19,13 @@ const RISERVA = [
   } catch (_) { /* resta la copia di riserva */ }
   const chiave = s => s.toLowerCase().replace(/\s+/g, "-");
   const dove = box.dataset.provincia;
-  const mie = dove === "tutte" ? elenco : elenco.filter(r => chiave(r.provincia) === dove);
+  let mie = dove === "tutte" ? elenco : elenco.filter(r => chiave(r.provincia) === dove);
+  if (!mie.length) {
+    /* nessuna recensione di questa provincia: si mostrano le altre, ognuna con la sua provincia vera */
+    mie = elenco.slice(0, 3);
+    const h = box.querySelector("h2");
+    if (h) h.textContent = "Cosa dicono i nostri clienti";
+  }
   if (!mie.length) return;
   const css = document.createElement("style");
   css.textContent = `.rvg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px;margin:20px 0 0}

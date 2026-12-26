@@ -5,7 +5,9 @@ const f=document.querySelector("form"),ok=document.getElementById("ok"),err=docu
 const t0=new Date();t0.setDate(t0.getDate()+1);
 document.querySelectorAll("[data-date]").forEach(i=>i.min=t0.toISOString().slice(0,10));
 /* campi preselezionati da link (?servizio=Base, ?tipo_appuntamento=Check-up, ?servizi=Progettazione) */
-try{const q=new URLSearchParams(location.search);for(const[k,v]of q){const lv=v.toLowerCase();const sel=f.querySelector('select[name="'+k+'"]');if(sel){const o=[...sel.options].find(o=>o.text.toLowerCase().startsWith(lv));if(o)sel.value=o.value||o.text;continue}for(const r of f.querySelectorAll('input[type=radio][name="'+k+'"],input[type=checkbox][name="'+k+'"]')){const rv=r.value.toLowerCase();if(rv.startsWith(lv)||rv.startsWith("contratto "+lv)){r.checked=true;break}}}}catch(_){}
+try{const q=new URLSearchParams(location.search);const ct=f.querySelector("#citta");if(ct&&!ct.value&&q.get("citta"))ct.value=q.get("citta").slice(0,60);for(const[k,v]of q){const lv=v.toLowerCase();const sel=f.querySelector('select[name="'+k+'"]');if(sel){const o=[...sel.options].find(o=>o.text.toLowerCase().startsWith(lv));if(o)sel.value=o.value||o.text;continue}for(const r of f.querySelectorAll('input[type=radio][name="'+k+'"],input[type=checkbox][name="'+k+'"]')){const rv=r.value.toLowerCase();if(rv.startsWith(lv)||rv.startsWith("contratto "+lv)){r.checked=true;break}}}}catch(_){}
+/* pagina del sito da cui è partita la richiesta (?da=...) */
+const DA=(new URLSearchParams(location.search).get("da")||"").replace(/[^a-z0-9\/-]/gi,"").slice(0,80);
 const ref=()=>{const n=new Date(),p=x=>String(x).padStart(2,"0");return"GC-"+String(n.getFullYear()).slice(2)+p(n.getMonth()+1)+p(n.getDate())+"-"+Math.random().toString(36).slice(2,6).toUpperCase()};
 const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 /* coppie [etichetta, valore] dei campi compilati */
@@ -22,6 +24,7 @@ f.addEventListener("submit",async e=>{
   if(!/^[0-9a-f-]{36}$/i.test(ACCESS_KEY))throw new Error("chiave mancante");
   const pl={access_key:ACCESS_KEY,subject:"[GymCare sito] "+tipo(),from_name:"Sito GymCare","Tipo di richiesta":tipo(),"Riferimento":r,name:fd.get("nome")||"Cliente sito"};
   pairs(fd).forEach(([l,v])=>{if(l!=="Riferimento")pl[l==="Email"?"email":l]=v});
+  if(DA)pl["Pagina di partenza"]=DA;
   if(fd.get("botcheck"))pl.botcheck="1";
   let res;try{res=await fetch("https://api.web3forms.com/submit",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify(pl)})}catch(x){throw new Error("rete bloccata o non raggiungibile ("+(x&&x.message||x)+")")}
   let jr={};try{jr=await res.json()}catch(_){}
