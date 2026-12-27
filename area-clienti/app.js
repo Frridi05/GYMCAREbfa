@@ -226,7 +226,9 @@ const saveFotoClient = async () => { const f=draftQ.foto, c=f.cliente; if(!draft
   return ''; };
 
 /* ---------- gestionale ---------- */
-const fatturato = () => DB.invoices.filter(i=>String(i.data).startsWith(year())).reduce((s,i)=>s+Number(i.importo),0);
+// due anni affiancati: 2026 e 2027, poi sempre l'anno prima e quello in corso
+const anni = () => { const y=Math.max(Number(year()),2027); return [String(y-1),String(y)]; };
+const fatturato = y => DB.invoices.filter(i=>String(i.data).startsWith(y)).reduce((s,i)=>s+Number(i.importo),0);
 let gTab='panoramica', edit=null, draftQ=null, sigMode='draw', sigNew='', sigPadG=null, sigTyped={t:'Basit Frridi Abdul',f:'Great Vibes',c:'#0e0f14'};
 const year = () => String(new Date().getFullYear());
 const nextQ = () => { const y=year(), ns=DB.quotes.map(q=>String(q.numero||'').match(/^(\d+)\/(\d{4})$/)).filter(m=>m&&m[2]===y).map(m=>Number(m[1])); const floor = y==='2026' ? 2 : 0; return `${Math.max(floor,...ns)+1}/${y}`; };
@@ -263,10 +265,10 @@ const recForm = () => ({nome:val('r_nome'),provincia:val('r_prov'),stelle:Number
 const recAnteprima = () => { const o=recForm(), b=$('#r_ant'); if(b) b.innerHTML=o.testo?`<span style="color:#f5b301;font-size:20px">${recStelle(o.stelle)}</span><strong>“${esc(o.testo)}”</strong><small>${esc([o.nome||'Nome',o.provincia].filter(Boolean).join(', '))} · recensione su Google</small><small>Si vede ${esc(recDove(o.provincia))}</small>`:'<small>Scrivi il testo e qui vedi come viene sul sito.</small>'; };
 const staff = () => DB.accessi.filter(a=>a.ruolo!=='cliente');
 const G = {
-panoramica(){ const y=year(), inc=DB.invoices.filter(i=>i.stato!=='Pagata').reduce((s,i)=>s+Number(i.importo),0);
+panoramica(){ const inc=DB.invoices.filter(i=>i.stato!=='Pagata').reduce((s,i)=>s+Number(i.importo),0);
   const last=new Map(); DB.reports.forEach(r=>{ if(!last.has(r.client_id)||last.get(r.client_id).data<r.data) last.set(r.client_id,r); });
   const nx=[...last.values()].filter(r=>r.prossima).sort((a,b)=>a.prossima<b.prossima?-1:1);
-  return `<div class="kpi"><div><strong>${DB.clients.length}</strong><span>clienti</span></div><div><strong>${eur(fatturato())}</strong><span>fatturato ${y}</span></div><div><strong>${eur(inc)}</strong><span>da incassare</span></div><div><strong>${DB.quotes.filter(q=>q.stato==='Inviato').length}</strong><span>preventivi in attesa</span></div></div>${isAdmin()?`<div class="row" style="margin-bottom:16px"><button class="btn s" type="button" data-a="schermo">Modalità fatturati</button></div>`:''}
+  return `<div class="kpi k5"><div><strong>${DB.clients.length}</strong><span>clienti</span></div>${anni().map(y=>`<div><strong>${eur(fatturato(y))}</strong><span>fatturato ${y}</span></div>`).join('')}<div><strong>${eur(inc)}</strong><span>da incassare</span></div><div><strong>${DB.quotes.filter(q=>q.stato==='Inviato').length}</strong><span>preventivi in attesa</span></div></div>${isAdmin()?`<div class="row" style="margin-bottom:16px"><button class="btn s" type="button" data-a="schermo">Modalità fatturati</button></div>`:''}
   <section class="card"><h2>Prossime visite</h2><ul class="list">${nx.map(r=>`<li><div><strong>${fmt(r.prossima)} · ${esc(cName(r.client_id))}</strong><small>dall’ultimo report del ${fmt(r.data)}</small></div>${r.prossima<today()?'<span class="tag t-ko">In ritardo</span>':''}</li>`).join('')||'<li>Nessuna visita in programma.</li>'}</ul></section>
   ${(()=>{ const m={}; DB.clients.forEach(c=>{ const k=c.fonte||'Da chiedere'; m[k]=(m[k]||0)+1; }); const t=DB.clients.length, rows=Object.entries(m).sort((a,b)=>b[1]-a[1]);
     return t?`<section class="card"><h2>Da dove arrivano i clienti</h2><ul class="list">${rows.map(([k,n])=>`<li><span>${esc(k)}</span><strong>${n} · ${Math.round(n/t*100)}%</strong></li>`).join('')}</ul></section>`:''; })()}
@@ -337,23 +339,24 @@ const LBL = {panoramica:'Panoramica',clienti:'Clienti',report:'Report',preventiv
 const SOLO_TITOLARE = ['utenti','firma','recensioni'];
 /* modalità fatturati: un solo numero a schermo intero, per i display grandi (solo titolare) */
 let sch=null;
-const drawSchermo = () => { if(!sch) return; const n=eur(fatturato());
+const drawSchermo = () => { if(!sch) return; const n=eur(fatturato(sch.y));
   const num=sch.el.querySelector('.sch-n'); num.textContent=n; num.style.setProperty('--n',n.length);
-  sch.el.querySelector('.sch-l').textContent = `fatturato ${year()}`;
-  sch.el.querySelector('.sch-t').textContent = `Aggiornato alle ${sch.ora}`; };
+  sch.el.querySelector('.sch-l').textContent = `fatturato ${sch.y}`;
+  sch.el.querySelector('.sch-t').textContent = `Aggiornato alle ${sch.ora}`;
+  sch.el.querySelectorAll('[data-y]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.y===sch.y)); };
 const oraOra = () => new Date().toTimeString().slice(0,5);
 const chiudiSchermo = () => { if(!sch) return; const x=sch; sch=null; clearInterval(x.giro); clearTimeout(x.fermo); x.stop.abort(); x.lock?.release().catch(()=>{});
   if (document.fullscreenElement) document.exitFullscreen().catch(()=>{});
   x.el.remove(); x.sotto.forEach(e=>e.inert=false); document.documentElement.style.overflow=''; if(!$('#v-gestionale').hidden) drawG(); $('[data-a=schermo]')?.focus(); };
 const apriSchermo = () => { if(sch||!isAdmin()) return; const el=document.createElement('div'), stop=new AbortController(), on={signal:stop.signal};
   el.className='schermo'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true'); el.setAttribute('aria-label','Modalità fatturati');
-  el.innerHTML='<div class="sch-c"><div class="sch-l"></div><div class="sch-n"></div></div><div class="sch-b"><span class="sch-t"></span><button type="button" class="sch-x">Esci</button></div>';
+  el.innerHTML='<div class="sch-c"><div class="sch-l"></div><div class="sch-n"></div></div><div class="sch-b">'+anni().map(y=>`<button type="button" data-y="${y}">Fatturato ${y}</button>`).join('')+'<span class="sch-t"></span><button type="button" class="sch-x">Esci</button></div>';
   const sotto=[...document.body.children].filter(e=>!e.inert); sotto.forEach(e=>e.inert=true); document.body.append(el); document.documentElement.style.overflow='hidden';
-  sch={el,stop,sotto,ora:oraOra()}; drawSchermo(); el.querySelector('.sch-x').focus();
+  sch={el,stop,sotto,y:year(),ora:oraOra()}; drawSchermo(); el.querySelector('.sch-x').focus();
   // i comandi spariscono dopo 4 secondi fermi e tornano appena si muove o si tocca qualcosa
   const mosso=()=>{ if(!sch) return; el.classList.remove('fermo'); clearTimeout(sch.fermo); sch.fermo=setTimeout(()=>el.classList.add('fermo'),4000); };
   ['pointermove','pointerdown','keydown'].forEach(t=>document.addEventListener(t,mosso,on)); mosso();
-  el.querySelector('.sch-x').addEventListener('click',chiudiSchermo);
+  el.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.y) { sch.y=b.dataset.y; drawSchermo(); } else chiudiSchermo(); });
   document.addEventListener('keydown',e=>{ if(e.key==='Escape') chiudiSchermo(); },on);
   let intero=false; document.addEventListener('fullscreenchange',()=>{ if(document.fullscreenElement) intero=true; else if(intero) chiudiSchermo(); },on);
   document.documentElement.requestFullscreen?.().catch(()=>{}); // su iPhone non c'è: il riquadro copre comunque la pagina
