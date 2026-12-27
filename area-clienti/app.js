@@ -23,24 +23,22 @@ const sel = (a,v) => a.map(([k,l])=>`<option value="${esc(k)}" ${k===v?'selected
 const val = id => ($('#'+id)?.value ?? '').trim();
 
 let ME = null;           // riga di accessi dell'utente collegato
-let DB = {clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[],fatture_nf:[],recensioni:[]};
+let DB = {clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[],recensioni:[]};
 const role = () => ME?.ruolo;
 const isAdmin = () => role()==='admin', canWrite = () => ['admin','modifica'].includes(role()), canRead = () => ['admin','modifica','lettura'].includes(role());
 const canReport = () => ['admin','modifica','report'].includes(role());
 const cName = id => DB.clients.find(c=>c.id===id)?.nome || '—';
 const qTot = q => (q.voci||[]).reduce((s,v)=>s+Number(v.q||0)*Number(v.p||0),0);
-const isNF = i => DB.fatture_nf.some(n=>n.invoice_id===i.id);
 const hasAccess = c => DB.accessi.some(a=>a.ruolo==='cliente'&&a.client_id===c.id);
 
 let recErr = '';
 
 /* ---------- caricamento dati ---------- */
-const TABLES = {clients:'nome', reports:'data', quotes:'created_at', invoices:'data', messages:'created_at', tickets:'created_at', accessi:'created_at', fatture_nf:'created_at', recensioni:'created_at'};
+const TABLES = {clients:'nome', reports:'data', quotes:'created_at', invoices:'data', messages:'created_at', tickets:'created_at', accessi:'created_at', recensioni:'created_at'};
 async function loadImp(){ const {data}=await sb.from('impostazioni').select('*').eq('id',1).maybeSingle(); DB.imp=data||{firma:'',firma_nome:'',firma_ruolo:'',firma_auto:false}; }
 async function load(names = Object.keys(TABLES)) {
   await Promise.all([names.length>1?loadImp():null, ...names.map(async t => {
     if (t==='accessi' && !isAdmin()) { DB.accessi = DB.accessi.length ? DB.accessi : []; return; }
-    if (t==='fatture_nf' && !isAdmin()) return; // le NF le vede solo il titolare
     if (t==='recensioni' && !isAdmin()) return;
     const asc = t==='clients' || t==='messages';
     const { data, error } = await sb.from(t).select('*').order(TABLES[t], { ascending: asc });
@@ -228,10 +226,7 @@ const saveFotoClient = async () => { const f=draftQ.foto, c=f.cliente; if(!draft
   return ''; };
 
 /* ---------- gestionale ---------- */
-// Panoramica: il riquadro del fatturato comprende le NF solo se il titolare accende il pulsante (scelta ricordata sul dispositivo)
-let conNF = (() => { try { return localStorage.getItem('gc_con_nf')==='1'; } catch(_) { return false; } })();
-const fatturati = () => { const y=year(), ofY=DB.invoices.filter(i=>String(i.data).startsWith(y)), sum=a=>a.reduce((s,i)=>s+Number(i.importo),0), fat=sum(ofY), nf=sum(ofY.filter(isNF));
-  return {y, nf, mostrato:isAdmin()&&!conNF?fat-nf:fat, etichetta:`fatturato ${y}${isAdmin()?`<i class="boll ${conNF?'si':'no'}" role="img" aria-label="${conNF?'con NF':'senza NF'}" title="${conNF?'NF comprese':'NF escluse'}"></i>`:''}`}; };
+const fatturato = () => DB.invoices.filter(i=>String(i.data).startsWith(year())).reduce((s,i)=>s+Number(i.importo),0);
 let gTab='panoramica', edit=null, draftQ=null, sigMode='draw', sigNew='', sigPadG=null, sigTyped={t:'Basit Frridi Abdul',f:'Great Vibes',c:'#0e0f14'};
 const year = () => String(new Date().getFullYear());
 const nextQ = () => { const y=year(), ns=DB.quotes.map(q=>String(q.numero||'').match(/^(\d+)\/(\d{4})$/)).filter(m=>m&&m[2]===y).map(m=>Number(m[1])); const floor = y==='2026' ? 2 : 0; return `${Math.max(floor,...ns)+1}/${y}`; };
@@ -249,7 +244,7 @@ async function cancella(t, o, visto) {
   const foto = DB.reports.filter(r=>t==='clients'?r.client_id===o.id:t==='reports'&&r.id===o.id).flatMap(r=>(r.macchine||[]).flatMap(m=>m.p||[])).filter(p=>p&&!p.startsWith('data:'));
   const {data,error}=await sb.from(t).delete().eq('id',o.id).select('id'); if(error) throw error; if(!data.length) throw new Error('non c’è più o non hai il permesso');
   if (foto.length) { const {error}=await sb.storage.from(BUCKET).remove(foto); if(error) console.error(error); } // le foto restano solo come file, nessuno le vede
-  if (t==='clients') await load(); else if (t==='invoices') await load(['invoices','fatture_nf']); else await load([t]);
+  if (t==='clients') await load(); else await load([t]);
   toast(DEL[t].ok(o));
 }
 /* risposta_at c'è solo se il cliente ha risposto online: quella risposta (e la firma) lo staff non la tocca.
@@ -268,10 +263,10 @@ const recForm = () => ({nome:val('r_nome'),provincia:val('r_prov'),stelle:Number
 const recAnteprima = () => { const o=recForm(), b=$('#r_ant'); if(b) b.innerHTML=o.testo?`<span style="color:#f5b301;font-size:20px">${recStelle(o.stelle)}</span><strong>“${esc(o.testo)}”</strong><small>${esc([o.nome||'Nome',o.provincia].filter(Boolean).join(', '))} · recensione su Google</small><small>Si vede ${esc(recDove(o.provincia))}</small>`:'<small>Scrivi il testo e qui vedi come viene sul sito.</small>'; };
 const staff = () => DB.accessi.filter(a=>a.ruolo!=='cliente');
 const G = {
-panoramica(){ const {y,nf,mostrato,etichetta}=fatturati(), inc=DB.invoices.filter(i=>i.stato!=='Pagata').reduce((s,i)=>s+Number(i.importo),0);
+panoramica(){ const y=year(), inc=DB.invoices.filter(i=>i.stato!=='Pagata').reduce((s,i)=>s+Number(i.importo),0);
   const last=new Map(); DB.reports.forEach(r=>{ if(!last.has(r.client_id)||last.get(r.client_id).data<r.data) last.set(r.client_id,r); });
   const nx=[...last.values()].filter(r=>r.prossima).sort((a,b)=>a.prossima<b.prossima?-1:1);
-  return `<div class="kpi${isAdmin()?' k5':''}"><div><strong>${DB.clients.length}</strong><span>clienti</span></div><div><strong>${eur(mostrato)}</strong><span>${etichetta}</span></div>${isAdmin()?`<div><strong>${eur(nf)}</strong><span>NF ${y}</span></div>`:''}<div><strong>${eur(inc)}</strong><span>da incassare</span></div><div><strong>${DB.quotes.filter(q=>q.stato==='Inviato').length}</strong><span>preventivi in attesa</span></div></div>${isAdmin()?`<div class="row" style="margin-bottom:16px"><button class="btn s" type="button" data-a="nftot">${conNF?'Togli NF dal fatturato':'Includi NF nel fatturato'}</button><button class="btn s" type="button" data-a="schermo">Modalità fatturati</button></div>`:''}
+  return `<div class="kpi"><div><strong>${DB.clients.length}</strong><span>clienti</span></div><div><strong>${eur(fatturato())}</strong><span>fatturato ${y}</span></div><div><strong>${eur(inc)}</strong><span>da incassare</span></div><div><strong>${DB.quotes.filter(q=>q.stato==='Inviato').length}</strong><span>preventivi in attesa</span></div></div>${isAdmin()?`<div class="row" style="margin-bottom:16px"><button class="btn s" type="button" data-a="schermo">Modalità fatturati</button></div>`:''}
   <section class="card"><h2>Prossime visite</h2><ul class="list">${nx.map(r=>`<li><div><strong>${fmt(r.prossima)} · ${esc(cName(r.client_id))}</strong><small>dall’ultimo report del ${fmt(r.data)}</small></div>${r.prossima<today()?'<span class="tag t-ko">In ritardo</span>':''}</li>`).join('')||'<li>Nessuna visita in programma.</li>'}</ul></section>
   ${(()=>{ const m={}; DB.clients.forEach(c=>{ const k=c.fonte||'Da chiedere'; m[k]=(m[k]||0)+1; }); const t=DB.clients.length, rows=Object.entries(m).sort((a,b)=>b[1]-a[1]);
     return t?`<section class="card"><h2>Da dove arrivano i clienti</h2><ul class="list">${rows.map(([k,n])=>`<li><span>${esc(k)}</span><strong>${n} · ${Math.round(n/t*100)}%</strong></li>`).join('')}</ul></section>`:''; })()}
@@ -302,9 +297,8 @@ fatture(){ const nf=edit&&edit.t==='i';
   return `<section class="card"><div class="mh"><h2>Fatture</h2>${canWrite()?'<button class="btn s" data-a="inew">+ Registra fattura</button>':''}</div>
   <div class="note">Le fatture elettroniche si emettono con Fiscozen. Qui le registri per seguire incassi e scadenze, e il cliente ne vede una copia di cortesia.</div>
   ${nf?`<form class="panel" id="if"><div class="g2"><div><label for="i_cli">Cliente</label><select id="i_cli">${sel(DB.clients.map(c=>[c.id,c.nome]),'')}</select></div><div><label for="i_num">Numero</label><input id="i_num" value="${nextI()}" required></div><div><label for="i_dat">Data</label><input id="i_dat" type="date" value="${today()}"></div><div><label for="i_scad">Scadenza</label><input id="i_scad" type="date" value="${addDays(today(),30)}"></div><div><label for="i_desc">Descrizione</label><input id="i_desc" required></div><div><label for="i_imp">Importo (€)</label><input id="i_imp" type="number" step="0.01" min="0" required></div></div>
-  ${isAdmin()?'<label style="display:flex;gap:10px;align-items:center;margin-top:14px"><input type="checkbox" id="i_nf" style="width:24px;min-height:24px">NF: contala anche nella voce NF (la vedi solo tu)</label>':''}
   <div class="row" style="margin-top:12px"><button class="btn p">Registra</button><button class="btn" type="button" data-a="cancel">Annulla</button></div></form>`:''}
-  <ul class="list">${DB.invoices.map(i=>{const late=i.stato!=='Pagata'&&i.scadenza&&i.scadenza<today();return `<li><div><strong>${esc(i.numero)} · ${esc(cName(i.client_id))}</strong><small>${esc(i.descrizione)} · ${fmt(i.data)} · scade ${fmt(i.scadenza)}</small></div><div class="row"><strong class="num">${eur(i.importo)}</strong>${isAdmin()?`<button class="btn s" data-a="inf" data-id="${i.id}" aria-pressed="${isNF(i)}">${isNF(i)?'NF ✓':'Segna NF'}</button>`:''}<span class="tag ${i.stato==='Pagata'?'t-ok':late?'t-ko':'t-wa'}">${i.stato==='Pagata'?'Pagata':late?'Scaduta':'Da pagare'}</span>${canWrite()&&i.stato!=='Pagata'?`<button class="btn s" data-a="ipaid" data-id="${i.id}">Segna pagata</button>`:''}<button class="btn s" data-a="ipdf" data-id="${i.id}">PDF</button>${delBtn('invoices',i.id)}</div></li>`}).join('')||'<li>Nessuna fattura registrata.</li>'}</ul></section>`; },
+  <ul class="list">${DB.invoices.map(i=>{const late=i.stato!=='Pagata'&&i.scadenza&&i.scadenza<today();return `<li><div><strong>${esc(i.numero)} · ${esc(cName(i.client_id))}</strong><small>${esc(i.descrizione)} · ${fmt(i.data)} · scade ${fmt(i.scadenza)}</small></div><div class="row"><strong class="num">${eur(i.importo)}</strong><span class="tag ${i.stato==='Pagata'?'t-ok':late?'t-ko':'t-wa'}">${i.stato==='Pagata'?'Pagata':late?'Scaduta':'Da pagare'}</span>${canWrite()&&i.stato!=='Pagata'?`<button class="btn s" data-a="ipaid" data-id="${i.id}">Segna pagata</button>`:''}<button class="btn s" data-a="ipdf" data-id="${i.id}">PDF</button>${delBtn('invoices',i.id)}</div></li>`}).join('')||'<li>Nessuna fattura registrata.</li>'}</ul></section>`; },
 messaggi(){ if(!DB.clients.length) return '<section class="card"><h2>Messaggi</h2><p>Nessun cliente ancora.</p></section>';
   const cid = edit&&edit.t==='m' ? edit.id : (DB.messages.filter(m=>m.da==='cliente'&&!m.letto)[0]?.client_id || DB.clients[0].id), th=DB.messages.filter(m=>m.client_id===cid);
   if (canWrite() && th.some(m=>m.da==='cliente'&&!m.letto)) { th.forEach(m=>{ if(m.da==='cliente') m.letto=true; }); sb.from('messages').update({letto:true}).eq('client_id',cid).eq('da','cliente').eq('letto',false).then(({error})=>error&&console.error(error)); }
@@ -343,31 +337,29 @@ const LBL = {panoramica:'Panoramica',clienti:'Clienti',report:'Report',preventiv
 const SOLO_TITOLARE = ['utenti','firma','recensioni'];
 /* modalità fatturati: un solo numero a schermo intero, per i display grandi (solo titolare) */
 let sch=null;
-const drawSchermo = () => { if(!sch) return; const f=fatturati(), nf=sch.v==='nf', n=eur(nf?f.nf:f.mostrato);
+const drawSchermo = () => { if(!sch) return; const n=eur(fatturato());
   const num=sch.el.querySelector('.sch-n'); num.textContent=n; num.style.setProperty('--n',n.length);
-  sch.el.querySelector('.sch-l').innerHTML = nf?`NF ${f.y}`:f.etichetta;
-  sch.el.querySelector('.sch-t').textContent = `Aggiornato alle ${sch.ora}`;
-  sch.el.querySelectorAll('[data-s]').forEach(b=>{ b.setAttribute('aria-pressed',b.dataset.s===sch.v); b.textContent=b.dataset.s==='nf'?`NF ${f.y}`:`Fatturato ${f.y}`; }); };
+  sch.el.querySelector('.sch-l').textContent = `fatturato ${year()}`;
+  sch.el.querySelector('.sch-t').textContent = `Aggiornato alle ${sch.ora}`; };
 const oraOra = () => new Date().toTimeString().slice(0,5);
 const chiudiSchermo = () => { if(!sch) return; const x=sch; sch=null; clearInterval(x.giro); clearTimeout(x.fermo); x.stop.abort(); x.lock?.release().catch(()=>{});
   if (document.fullscreenElement) document.exitFullscreen().catch(()=>{});
   x.el.remove(); x.sotto.forEach(e=>e.inert=false); document.documentElement.style.overflow=''; if(!$('#v-gestionale').hidden) drawG(); $('[data-a=schermo]')?.focus(); };
 const apriSchermo = () => { if(sch||!isAdmin()) return; const el=document.createElement('div'), stop=new AbortController(), on={signal:stop.signal};
   el.className='schermo'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true'); el.setAttribute('aria-label','Modalità fatturati');
-  el.innerHTML='<div class="sch-c"><div class="sch-l"></div><div class="sch-n"></div></div><div class="sch-b"><button type="button" data-s="fat"></button><button type="button" data-s="nf"></button><span class="sch-t"></span><button type="button" data-s-esci>Esci</button></div>';
-  let v='fat'; try { if(localStorage.getItem('gc_schermo')==='nf') v='nf'; } catch(_){}
+  el.innerHTML='<div class="sch-c"><div class="sch-l"></div><div class="sch-n"></div></div><div class="sch-b"><span class="sch-t"></span><button type="button" class="sch-x">Esci</button></div>';
   const sotto=[...document.body.children].filter(e=>!e.inert); sotto.forEach(e=>e.inert=true); document.body.append(el); document.documentElement.style.overflow='hidden';
-  sch={el,stop,sotto,v,ora:oraOra()}; drawSchermo(); el.querySelector(`[data-s=${v}]`).focus();
+  sch={el,stop,sotto,ora:oraOra()}; drawSchermo(); el.querySelector('.sch-x').focus();
   // i comandi spariscono dopo 4 secondi fermi e tornano appena si muove o si tocca qualcosa
   const mosso=()=>{ if(!sch) return; el.classList.remove('fermo'); clearTimeout(sch.fermo); sch.fermo=setTimeout(()=>el.classList.add('fermo'),4000); };
   ['pointermove','pointerdown','keydown'].forEach(t=>document.addEventListener(t,mosso,on)); mosso();
-  el.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.s===undefined){ chiudiSchermo(); return; } sch.v=b.dataset.s; try{localStorage.setItem('gc_schermo',sch.v)}catch(_){} drawSchermo(); });
+  el.querySelector('.sch-x').addEventListener('click',chiudiSchermo);
   document.addEventListener('keydown',e=>{ if(e.key==='Escape') chiudiSchermo(); },on);
   let intero=false; document.addEventListener('fullscreenchange',()=>{ if(document.fullscreenElement) intero=true; else if(intero) chiudiSchermo(); },on);
   document.documentElement.requestFullscreen?.().catch(()=>{}); // su iPhone non c'è: il riquadro copre comunque la pagina
   const sveglio=async()=>{ try { const l=await navigator.wakeLock?.request('screen'); if(l){ if(sch?.el===el) sch.lock=l; else l.release(); } } catch(_){} }; sveglio();
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden) sveglio(); },on);
-  sch.giro=setInterval(async()=>{ try { await load(['invoices','fatture_nf']); if(sch?.el===el) { sch.ora=oraOra(); drawSchermo(); } } catch(e) { console.error(e); } },60000); };
+  sch.giro=setInterval(async()=>{ try { await load(['invoices']); if(sch?.el===el) { sch.ora=oraOra(); drawSchermo(); } } catch(e) { console.error(e); } },60000); };
 const drawG = () => { const v=$('#v-gestionale'); if (SOLO_TITOLARE.includes(gTab)&&!isAdmin()) gTab='panoramica';
   const unread=DB.messages.filter(m=>m.da==='cliente'&&!m.letto).length, open=DB.tickets.filter(k=>k.stato==='Aperta').length;
   v.innerHTML = `${role()==='lettura'?'<div class="note">Accesso in sola lettura: vedi tutto, ma non puoi modificare.</div>':''}<div class="sub" role="toolbar" aria-label="Sezioni del gestionale">${Object.keys(G).filter(k=>!SOLO_TITOLARE.includes(k)||isAdmin()).map(k=>`<button type="button" data-g="${k}" aria-pressed="${k===gTab}">${LBL[k]}${k==='messaggi'&&unread?`<span class="badge">${unread}</span>`:''}${k==='segnalazioni'&&open?`<span class="badge">${open}</span>`:''}</button>`).join('')}</div>${G[gTab]()}`;
@@ -411,8 +403,6 @@ V.addEventListener('click', e => { const b=e.target.closest('button'); if(!b) re
   if (a==='inew') { if(!DB.clients.length){toast('Prima registra un cliente');return} edit={t:'i'}; }
   if (a==='ipaid') return busy(async()=>{ const {error}=await sb.from('invoices').update({stato:'Pagata'}).eq('id',id); if(error) throw error; find('invoices').stato='Pagata'; toast('Fattura segnata come pagata'); });
   if (a==='schermo') { apriSchermo(); return; }
-  if (a==='nftot') { conNF=!conNF; try { localStorage.setItem('gc_con_nf',conNF?'1':'0'); } catch(_){} }
-  if (a==='inf') { b.disabled=true; return busy(async()=>{ const on=isNF({id}); const {error}=on?await sb.from('fatture_nf').delete().eq('invoice_id',id):await sb.from('fatture_nf').insert({invoice_id:id}); if(error) throw error; await load(['fatture_nf']); toast(on?'Tolta dalle NF':'Segnata NF'); }); }
   if (a==='ipdf') { pdfInvoice(find('invoices')); return; }
   if (a==='mth') edit={t:'m',id};
   if (a==='sigm') { sigMode=id; sigNew=''; }
@@ -461,7 +451,7 @@ V.addEventListener('submit', e => { e.preventDefault(); const id=e.target.id, bt
       if (foto?.fattura.on) { const i=foto.fattura; if(!i.numero) throw new Error('scrivi il numero della fattura'); const {error}=await sb.from('invoices').insert({client_id:rec.client_id,numero:i.numero,data:i.data||today(),scadenza:i.scadenza||null,descrizione:`Preventivo ${rec.numero}${foto.macchina?' · '+foto.macchina:''}`,importo:i.importo===''?Math.round(qTot(rec)*100)/100:Number(i.importo)}); if(error) throw error; await load(['invoices']); done.push('fattura'); }
       await load(['quotes']); draftQ=null; toast(foto?`Registrato: ${['preventivo '+rec.numero,...done.filter(Boolean)].join(', ')}${send?'. Il cliente lo vede nella sua area':''}`:send?'Preventivo inviato: il cliente lo vede nella sua area':'Bozza salvata');
     }
-    if (id==='if') { const nf=$('#i_nf')?.checked; const {data:inv,error}=await sb.from('invoices').insert({client_id:val('i_cli'),numero:val('i_num'),data:val('i_dat'),scadenza:val('i_scad')||null,descrizione:val('i_desc'),importo:Number(val('i_imp'))}).select('id').single(); if(error) throw error; edit=null; const mark=nf?await sb.from('fatture_nf').insert({invoice_id:inv.id}):{}; await load(['invoices','fatture_nf']); if(mark.error) throw new Error('fattura registrata, ma non segnata NF. Usa “Segna NF” nell’elenco'); toast(nf?'Fattura registrata e segnata NF':'Fattura registrata'); }
+    if (id==='if') { const {error}=await sb.from('invoices').insert({client_id:val('i_cli'),numero:val('i_num'),data:val('i_dat'),scadenza:val('i_scad')||null,descrizione:val('i_desc'),importo:Number(val('i_imp'))}); if(error) throw error; edit=null; await load(['invoices']); toast('Fattura registrata'); }
     if (id==='mf') { const cli=e.target.dataset.cli; const {error}=await sb.from('messages').insert({client_id:cli,da:'gymcare',autore:ME.nome,testo:val('mt'),letto:true}); if(error) throw error; await load(['messages']); edit={t:'m',id:cli}; }
     if (id==='rf') { const o=recForm(); edit.v=o; if(!o.nome||!o.testo) throw new Error('scrivi nome e testo');
       const {data,error}=edit.id?await sb.from('recensioni').update(o).eq('id',edit.id).select('id'):await sb.from('recensioni').insert(o).select('id'); if(error) throw error; if(!data.length) throw new Error('la recensione non c’è più o non hai il permesso');
@@ -583,7 +573,7 @@ $('#lf').onsubmit = async e => { e.preventDefault(); const b=e.submitter; b.disa
   const { error } = await sb.auth.signInWithOtp({ email: val('em').toLowerCase(), options: { emailRedirectTo: location.origin + location.pathname } });
   b.disabled=false;
   p.textContent = error ? 'Invio non riuscito: '+error.message+'. Riprova tra qualche minuto.' : 'Fatto! Controlla la posta (anche lo spam) e apri il link da questo dispositivo.'; };
-const logout = async () => { await sb.auth.signOut(); ME=null; DB={clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[],fatture_nf:[],recensioni:[]}; $('#bar').hidden=true; $('#tabs').hidden=true; $('#chpwd').hidden=true; show('login'); };
+const logout = async () => { await sb.auth.signOut(); ME=null; DB={clients:[],accessi:[],reports:[],quotes:[],invoices:[],messages:[],tickets:[],recensioni:[]}; $('#bar').hidden=true; $('#tabs').hidden=true; $('#chpwd').hidden=true; show('login'); };
 $('#logout').onclick = logout; document.addEventListener('click', e => { if (e.target.closest('[data-logout]')) logout(); });
 
 let entered=false;
