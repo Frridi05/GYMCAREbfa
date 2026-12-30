@@ -235,6 +235,7 @@ a.card:hover .go i{transform:translateX(5px)}
 a[href^="tel:"]{white-space:nowrap}
 </style><!-- Metricool tracker -->
 <link rel="stylesheet" href="/tema.css?v=4">
+<link rel="stylesheet" href="/vivo.css?v=1">
 <style>
 .hero-f{grid-template-columns:minmax(0,1fr) clamp(260px,24vw,340px);gap:clamp(24px,3vw,56px);padding:40px 0 32px;min-height:calc(100lvh - 96px)}
 .hero-f h1{font-size:clamp(46px,min(7.7vw,14.4vh),128px)}
@@ -278,6 +279,8 @@ a[href^="tel:"]{white-space:nowrap}
 <div class="br"><i></i><i></i><i></i><i></i><div class="eb">Sede operativa</div><dl><dt><b>Pistoia</b></dt><dd>51100 (PT)</dd><dd>Interventi anche sera e weekend</dd></dl></div>
 </div></div>
 </section></div><div class="shade"></div></div>
+
+<div class="layer" data-pin id="officina" style="z-index:5"><div class="inner"><section class="light vv vv-home" data-vivo="officina" data-m="tapis"></section></div><div class="shade"></div></div>
 
 <div class="layer l2" data-pin id="servizi"><div class="inner"><section class="dark">
 <canvas class="seam" data-seam="#f7fafb"></canvas>
@@ -442,6 +445,7 @@ addEventListener("resize",apply);
 targets.forEach(el=>io.observe(el));
 apply();
 </script>
+<script src="/vivo.js?v=1" defer></script>
 <div id="mmenu" class="mm" hidden role="dialog" aria-label="Menu"><button class="mm-x" type="button" aria-label="Chiudi il menu">×</button><nav aria-label="Menu"><a href="#servizi">Servizi</a><a href="#contratti">Contratti</a><a href="#area">Zone</a><a href="#chi-siamo">Chi siamo</a><a href="#contatti">Contatti</a></nav><a class="mm-c" href="tel:+393883053433">Chiama 388 305 3433</a></div>
 <script>(()=>{const b=document.querySelector(".mb"),m=document.getElementById("mmenu");if(!b||!m)return;
 const t=o=>{m.hidden=!o;b.setAttribute("aria-expanded",o);document.documentElement.style.overflow=o?"hidden":"";(o?m.querySelector(".mm-x"):b).focus()};
@@ -459,4 +463,4 @@ m.addEventListener("pointerover",e=>{if(e.pointerType==="touch")return;const p=a
 m.addEventListener("pointerleave",e=>{if(e.pointerType!=="touch")hide()});
 addEventListener("pointerdown",e=>{touch=e.pointerType==="touch"},true);
 addEventListener("click",e=>{if(!touch||t.contains(e.target))return;const p=m.contains(e.target)&&at(e);if(p){e.preventDefault();show(p,true)}else hide()})})();</script>
-<script src="recensioni.js?v=4"></script></body></html>
+<script src="recensioni.js?v=5"></script></body></html>
