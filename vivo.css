@@ -1,0 +1,95 @@
+/* Parti interattive GymCare: officina, montaggio, disegna la sala, cerca zona e marca, avanzamento moduli.
+   Si carica dopo tema.css. Prefisso vv-. Il codice è in vivo.js. */
+.vv{--vc:#fff;--vs:rgb(9 10 11/.68);--va:#007f8a;--bad:#e8431f;text-transform:none;line-height:1.5;font-size:18px}
+html[data-theme=dark] .vv{--vc:#1c1f27;--vs:rgb(238 242 244/.72);--va:#02d2e3;--bad:#ff6a48}
+.vv *{box-sizing:border-box}
+.vv p{margin:0}
+.vv h2{text-transform:uppercase;color:var(--fg);font-size:clamp(34px,4.4vw,64px);line-height:1}
+.vv-hd p{margin-top:16px;max-width:36em;font-size:clamp(17px,1.4vw,20px)}
+.vv-in{max-width:1320px;margin:0 auto;width:100%}
+.vv-g{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(20px,3vw,48px);margin-top:28px;align-items:stretch}
+/* pulsanti di scelta */
+.vv-ch{display:flex;flex-wrap:wrap;gap:8px;border:0;margin:0;padding:0;min-width:0}
+.vv-ch legend{font-weight:700;font-size:17px;margin-bottom:10px;padding:0}
+.vv button{font:700 16px/1.25 var(--sans);color:var(--fg);background:transparent;border:2px solid var(--fg);min-height:48px;padding:8px 16px;cursor:pointer;border-radius:0;text-align:left;text-transform:none}
+.vv button:hover{border-color:var(--va);color:var(--va)}
+.vv button[aria-pressed=true]{background:#02d2e3;border-color:#02d2e3;color:#0e0f14}
+.vv .vv-go,.vv a.vv-go{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:8px 24px;background:#0e0f14;color:#02d2e3;border:2px solid #0e0f14;font:700 17px/1.25 var(--sans);text-decoration:none;text-align:center;cursor:pointer}
+html[data-theme=dark] .vv .vv-go{border-color:#02d2e3}
+.vv .vv-go:hover{background:#02d2e3;border-color:#02d2e3;color:#0e0f14}
+.vv a.vv-wa{display:inline-flex;align-items:center;min-height:48px;font-weight:700;font-size:17px;color:var(--fg);text-decoration:underline;text-decoration-color:#02d2e3;text-decoration-thickness:2px;text-underline-offset:4px}
+.vv a.vv-wa:hover{color:var(--va)}
+.vv :focus-visible{outline:3px solid #02d2e3;outline-offset:3px}
+/* scena */
+.vv-st{position:relative;background:var(--vc);border:1px solid var(--line);display:flex;flex-direction:column}
+.vv-st svg.vv-sc{display:block;width:100%;height:auto;flex:1;min-height:0;touch-action:pan-y}
+.vv-sc{--c:#02d2e3}
+.vv-sc .m{stroke:var(--fg);fill:none;stroke-linecap:round;stroke-linejoin:round}.vv-sc .mf{fill:var(--fg)}
+.vv-sc .g{stroke:#8d9aa3;fill:none;stroke-linecap:round;stroke-linejoin:round}.vv-sc .gf{fill:#8d9aa3}
+.vv-sc .p{stroke:var(--c);fill:none;stroke-linecap:round;stroke-linejoin:round}.vv-sc .pf{fill:var(--c)}
+.vv-sc .b{opacity:.5}
+.vv-sc .bad{stroke:var(--bad)}.vv-sc .mf.bad,.vv-sc .gf.bad{fill:var(--bad);stroke:none}
+.vv-sc .fx{stroke:#02d2e3}.vv-sc .mf.fx,.vv-sc .gf.fx{fill:#02d2e3;stroke:none}
+.vv-sc text{font-family:var(--disp);font-weight:700}
+.vv-sp{display:flex;align-items:center;gap:16px;padding:12px 20px;border-top:1px solid var(--line);font-size:16px;font-weight:700}
+.vv input[type=range]{flex:1;min-width:0;height:44px;accent-color:#02d2e3;cursor:pointer;margin:0;padding:0;border:0;background:transparent;min-height:0}
+.vv-sp output{min-width:5.2em;text-align:right;font-variant-numeric:tabular-nums}
+.vv-cn{display:flex;flex-direction:column;gap:22px}
+.vv-rs{flex:1;border-top:4px solid #02d2e3;padding-top:18px;min-height:250px}
+.vv-rs.ko{border-color:var(--bad)}
+.vv-rs h3{font:700 clamp(24px,2.1vw,32px)/1.1 var(--disp);text-transform:uppercase;margin:0 0 10px;color:var(--fg)}
+.vv-rs dl{margin:0;display:grid;gap:10px;font-size:17px;line-height:1.45}.vv-rs dt{font-weight:700;font-size:15px;color:var(--va)}.vv-rs dd{margin:0}
+.vv-rs .al{margin-top:10px;font-weight:700;color:var(--bad)}
+.vv-ac{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;margin-top:18px}
+.vv-nt{margin-top:18px!important;font-size:15px;color:var(--vs)}
+/* officina in home: sta nel mazzo di schermate che scorrono */
+section.vv-home{padding-top:clamp(40px,6vh,72px);padding-bottom:clamp(40px,6vh,72px);display:flex;align-items:center}
+/* tappe del montaggio */
+.vv-tp{list-style:none;margin:0;padding:0;display:grid}
+.vv-tp li{padding:14px 0 14px 34px;border-bottom:1px solid var(--line);position:relative;line-height:1.4;color:var(--vs);transition:color .2s}
+.vv-tp li::before{content:"";position:absolute;left:2px;top:19px;width:14px;height:14px;border:2px solid var(--vs)}
+.vv-tp li.on{color:var(--fg);font-weight:700}.vv-tp li.on::before{background:#02d2e3;border-color:var(--fg)}
+/* disegna la sala */
+.vv-sala{background:#0e0f14;padding:clamp(10px,1.6vw,22px)}
+.vv-gr{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));border:3px solid #fff}
+.vv .vv-gr button{aspect-ratio:1;min-height:0;padding:8%;border:1px solid #2f3440;display:grid;place-items:center;color:#fff;background:transparent}
+.vv .vv-gr button:hover{background:#232732}
+.vv-gr button.pn{animation:vvp .22s var(--ease)}@keyframes vvp{from{transform:scale(.6)}}
+.vv .vv-gr button.wr{background:#4a2018}
+.vv-gr svg{width:100%;height:100%;display:block}
+.vv-pal svg{width:26px;height:26px;margin:-4px 0;flex:none}.vv .vv-pal button{display:inline-flex;align-items:center;gap:10px}
+.vv-door{display:flex;justify-content:center;color:#cfd8dd;font-size:14px;padding-top:8px}
+/* cerca */
+.vv-cq label{display:block;font-weight:700;margin-bottom:8px;font-size:18px}
+.vv-cq input{font:500 20px/1.2 var(--sans);width:100%;max-width:460px;min-height:58px;padding:10px 16px;border:2px solid var(--fg);background:var(--vc);color:var(--fg);border-radius:0}
+.vv-cq .o{min-height:3em;margin-top:14px;font-size:18px}
+.vv-cq .o a{font-weight:700;text-decoration:underline;text-decoration-color:#02d2e3;text-decoration-thickness:2px;text-underline-offset:3px}
+.vv-cq .o b{font:700 26px/1.1 var(--disp);text-transform:uppercase;display:block;margin-bottom:4px}
+.vv-cq{margin-top:28px}
+.lp-it a.hit path{fill:var(--fg)!important}
+.lp-pl li.no,.mq li.no{opacity:.25}.lp-row.no{display:none}
+.mq li.si,.lp-pl li.si{background:#02d2e3!important;border-color:#02d2e3!important;color:#0e0f14!important}
+/* furgone sulla mappa delle province */
+.vv-van{cursor:pointer}
+/* avanzamento moduli */
+.vv-pr{grid-column:1/-1;font-size:16px;font-weight:700}
+.vv-pr .t{position:relative;height:46px;border-bottom:3px solid var(--line)}
+.vv-pr .t::after{content:"";position:absolute;left:0;bottom:-3px;height:3px;width:100%;background:#02d2e3;transform:scaleX(var(--k,0));transform-origin:left;transition:transform .5s cubic-bezier(.33,0,0,1)}
+.vv-pr .r{position:absolute;inset:0 38px 0 0;transform:translateX(calc(var(--k,0)*100%));transition:transform .5s cubic-bezier(.33,0,0,1)}
+.vv-pr svg{position:absolute;left:0;bottom:0;width:38px;height:44px}
+.vv-pr p{margin-top:8px}
+@media(max-width:900px){
+.vv-g{grid-template-columns:minmax(0,1fr)}
+.vv-rs{min-height:0}
+section.vv-home{display:block;overflow:clip}
+}
+@media(max-width:600px){
+.vv button{padding:8px 12px;font-size:15px}
+.vv .vv-go{width:100%}
+.vv-sp{padding:8px 14px;gap:12px}
+.vv-gr{grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){.vv-gr button.pn{animation:none}.vv-pr .r,.vv-pr .t::after,.vv-tp li{transition:none}}
+.vv-zn{padding-block:0 8px!important}
+/* su telefono il disegno resta in vista mentre si toccano i pulsanti sotto */
+@media(max-width:900px) and (min-height:640px){.vv-g>.vv-st{position:sticky;top:0;z-index:3;box-shadow:0 10px 0 var(--bg)}}
