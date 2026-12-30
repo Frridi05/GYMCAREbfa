@@ -49,7 +49,13 @@ const css=`
 .gch svg{width:20px;height:20px;flex:none}
 @media(max-width:820px){.gch{left:auto;right:14px;bottom:calc(56px + 14px + env(safe-area-inset-bottom));min-height:52px;padding:0 16px;font-size:15px}}
 @media(prefers-reduced-motion:reduce){.gch{transition:none}}
-@media print{.gcq,.gcb,.gch{display:none}}`;
+/* area clienti e area staff, in alto a destra */
+.gca{display:flex!important;gap:8px;text-transform:none}
+.gca a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:52px;height:48px;padding:0 5px;border:2px solid currentColor;color:inherit;font:700 12px/1.1 "Space Grotesk",system-ui,sans-serif;text-decoration:none}
+.gca svg{width:22px;height:22px;flex:none}.gca a:hover{background:#02d2e3;border-color:#02d2e3;color:#0e0f14}.gca a:focus-visible{outline:3px solid #02d2e3;outline-offset:2px}
+@media(max-width:1180px){.tt b{display:none}}
+@media(max-width:600px){.hr{gap:6px!important}.gca{gap:6px}.gca a{min-width:46px;padding:0 2px;font-size:11px}.tt{min-width:44px!important;padding:0 8px!important}header{gap:8px!important}header img{height:auto!important;width:auto!important;max-width:clamp(92px,30vw,126px)}header .lp-tel{display:none}header .mb{width:48px;height:48px}}
+@media print{.gcq,.gcb,.gch,.gca{display:none!important}}`;
 const st2=document.createElement("style");st2.textContent=css;document.head.append(st2);
 function banner(force){
  if(!force&&get())return;document.querySelector(".gcb")?.remove();
@@ -72,7 +78,9 @@ function tema(){
  b.addEventListener("click",()=>{const n=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=n;try{localStorage.setItem("gc_theme",n)}catch(_){}lab()});
  lab();
  const kids=[...h.children].slice(1).filter(e=>e.tagName!=="NAV");
- const r=document.createElement("div");r.className="hr";r.append(b,...kids);h.append(r);
+ const aree=document.createElement("nav");aree.className="gca";aree.setAttribute("aria-label","Aree riservate");
+ aree.innerHTML='<a href="/area-clienti/" aria-label="Area clienti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M4 21c.6-4.6 3.8-7 8-7s7.4 2.4 8 7"/></svg><span>Clienti</span></a><a href="/area-staff/" aria-label="Area staff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M20.5 6.5l-3.6 3.6-3-3 3.6-3.6a5.5 5.5 0 0 0-7.2 7.2L3.5 17.5a2.1 2.1 0 0 0 3 3l6.8-6.8a5.5 5.5 0 0 0 7.2-7.2z"/></svg><span>Staff</span></a>';
+ const r=document.createElement("div");r.className="hr";r.append(b,...kids);h.append(r);const mb=r.querySelector(".mb");mb?mb.before(aree):r.append(aree);
 }
 function home(){
  const b=document.createElement("button");b.type="button";b.className="gch";b.setAttribute("aria-label","Torna all’inizio della pagina");

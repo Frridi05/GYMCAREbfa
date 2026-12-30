@@ -255,7 +255,7 @@ const PASSI={
 const minusc=x=>x.charAt(0).toLowerCase()+x.slice(1);
 const lancia=(e)=>e.dispatchEvent(new Event("input",{bubbles:true}));
 
-function percorso(f){
+function percorso(f,radice=document){
  const tipo=(f.querySelector("[name=tipo_richiesta]")||{}).value,conf=PASSI[tipo];if(!conf)return modulo(f);
  const Q=new URLSearchParams(location.search),card=f.closest(".card"),tutti=n=>[...f.querySelectorAll(`[name="${CSS.escape(n)}"]`)],box=n=>{const e=tutti(n)[0];return e&&e.closest(".f")};
  const ultimo=[box("privacy"),f.querySelector("#err"),f.querySelector("button[type=submit]").closest(".f")];
@@ -366,7 +366,7 @@ function percorso(f){
  wa.querySelector("span").textContent=ora[0]&&ora[1]>=8&&ora[1]<18?"Fai prima a scrivere?":"Il telefono risponde lun–ven 8–18. Per scrivere va bene anche adesso.";
 
  /* richiesta inviata: il furgone attraversa la scheda */
- const ok=document.getElementById("ok");if(ok)new MutationObserver(()=>{if(ok.hidden)return;ok.querySelector(".vv-ar")?.remove();ok.querySelector(".mk").before(el(`<div class="vv-ar" aria-hidden="true"><svg viewBox="-24 -16 48 32">${FURGONE}</svg></div>`))}).observe(ok,{attributes:true,attributeFilter:["hidden"]})}
+ const ok=radice.querySelector("#ok");if(ok)new MutationObserver(()=>{if(ok.hidden)return;ok.querySelector(".vv-ar")?.remove();ok.querySelector(".mk").before(el(`<div class="vv-ar" aria-hidden="true"><svg viewBox="-24 -16 48 32">${FURGONE}</svg></div>`))}).observe(ok,{attributes:true,attributeFilter:["hidden"]})}
 
 /* ---------- 7. pulsanti di contatto ---------- */
 const PULS=".cta,.hc,.lp-b,.pk-b,.btn,.go,.gcq a,.vv-go,.vv-wa,.lp-tel,.vv-av button";
@@ -389,7 +389,21 @@ function pulsanti(){document.addEventListener("pointerdown",bulloni,{passive:tru
 const PAG=location.pathname.replace(/^\/|\.html$/g,"").replace(/^index$/,"")||"home";
 const prev=(m,g)=>"preventivo.html?macchina="+encodeURIComponent(m)+(g?"&guasto="+g:"")+(CITTA?"&citta="+encodeURIComponent(CITTA):"")+"&da="+encodeURIComponent(PAG);
 
-const MOD={officina,montaggio,sala,zona:cercaZona};
+/* ---------- 8. home: i moduli in un riquadro solo ----------
+   Ogni voce è un link alla sua pagina: da lì si prende il modulo, così il testo resta scritto in un posto solo.
+   Passando da una voce all'altra quello che è già scritto resta. */
+function moduliHome(b){const posto=b.querySelector(".vv-hm"),voci=[...b.querySelectorAll("[data-voce]")],fatti={};let ora=null;
+ const carica=u=>fatti[u]=fatti[u]||fetch(u).then(r=>{if(!r.ok)throw new Error(r.status);return r.text()}).then(h=>{const d=new DOMParser().parseFromString(h,"text/html"),c=d.querySelector(".card:has(>form)")||d.querySelector("form").parentElement,k=d.getElementById("ok"),x=document.createElement("div");x.append(document.adoptNode(c),document.adoptNode(k));
+  x.querySelectorAll("noscript,#print,#ok .acts a[href='index.html']").forEach(e=>e.remove());return x}).catch(e=>{delete fatti[u];throw e});
+ const apri=(a,tocco)=>{const u=a.getAttribute("href").split("?")[0];ora=u;voci.forEach(z=>z===a?z.setAttribute("aria-current","true"):z.removeAttribute("aria-current"));
+  carica(u).then(x=>{if(ora!==u)return;posto.replaceChildren(x);posto.removeAttribute("aria-busy");
+   if(!x.dataset.ok){x.dataset.ok=1;window.gcModulo(x,"home");percorso(x.querySelector("form"),x)}
+   if(tocco){const y=posto.getBoundingClientRect().top;if(y<0||y>innerHeight*.6)scrollTo({top:scrollY+y-20,behavior:RM.matches?"auto":"smooth"});conta("home_modulo",{pagina:u})}
+  }).catch(e=>{console.warn("modulo",e);if(tocco)location.href=a.href})};
+ voci.forEach(a=>a.addEventListener("click",e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||!window.gcModulo)return;e.preventDefault();apri(a,true)}));
+ new IntersectionObserver((e,o)=>{if(e.some(x=>x.isIntersecting)){o.disconnect();if(!ora&&window.gcModulo)apri(voci[0])}},{rootMargin:"900px"}).observe(b)}
+
+const MOD={moduli:moduliHome,officina,montaggio,sala,zona:cercaZona};
 const go=()=>{document.querySelectorAll("[data-vivo]").forEach(b=>{try{MOD[b.dataset.vivo](b)}catch(e){console.error("vivo",e);b.hidden=true}});
  for(const f of[furgone,()=>{const m=document.querySelector("#marche");m&&cercaMarca(m)},()=>{const f=document.querySelector(".card>form");f&&percorso(f)},()=>setTimeout(pulsanti)])try{f()}catch(e){console.error("vivo",e)}};
 document.readyState==="loading"?document.addEventListener("DOMContentLoaded",go):go();

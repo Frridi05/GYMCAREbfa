@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="it"><head><script>(()=>{try{var t=localStorage.getItem("gc_theme")}catch(e){}if(!t)t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t})()</script><meta charset="utf-8">
-<script src="config.js"></script><script src="sito.js?v=5" defer></script>
+<script src="config.js"></script><script src="sito.js?v=6" defer></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>GymCare BFA — Manutenzione Attrezzature Fitness a Pistoia e in tutta Italia</title>
 <meta name="description" content="Manutenzione, riparazione e revisione di attrezzature fitness per palestre e centri sportivi. Tecnico certificato, preventivo gratuito. Sede a Pistoia, interventi in Toscana, in Emilia e nelle grandi città, da Milano a Roma.">
@@ -222,12 +222,6 @@ a.card{display:block}
 .fq{border-bottom:1px solid var(--line)}.fq summary{cursor:pointer;list-style:none;padding:20px 40px 20px 0;font-size:clamp(19px,2vw,24px);font-weight:700;position:relative;text-transform:none}
 .fq summary::-webkit-details-marker{display:none}.fq summary::after{content:"+";position:absolute;right:4px;top:50%;transform:translateY(-50%);font-size:32px;color:var(--fg);line-height:1}
 .fq[open] summary::after{content:"\2212"}.fq p{font-size:18px;line-height:1.55;margin:0 0 22px;max-width:40em;text-transform:none}
-#richieste .grid:hover .card{opacity:1}
-#richieste a.card{display:flex;flex-direction:column;align-items:flex-start}
-#richieste a.card .go{margin-top:auto}
-#richieste .card p{flex:0 0 auto}
-#richieste .card h3{font-size:clamp(26px,2.2vw,32px)}
-#richieste .card p{font-size:17px;line-height:1.4;color:#d5dde2;max-width:none}
 .go{display:inline-flex;align-items:center;gap:12px;min-height:52px;padding:0 24px;background:var(--acc);color:var(--ink);font-size:18px;font-weight:700;border:2px solid var(--acc);transition:background .2s,color .2s}
 .go i{font-style:normal;font-size:22px;transition:transform .2s}
 a.card:hover .go,a.card:focus-visible .go{background:var(--ink);color:var(--acc)}
@@ -235,8 +229,9 @@ a.card:hover .go i{transform:translateX(5px)}
 @media(prefers-reduced-motion:reduce){.go,.go i{transition:none}}
 a[href^="tel:"]{white-space:nowrap}
 </style><!-- Metricool tracker -->
+<link rel="stylesheet" href="/moduli-home.css?v=1">
 <link rel="stylesheet" href="/tema.css?v=4">
-<link rel="stylesheet" href="/vivo.css?v=2">
+<link rel="stylesheet" href="/vivo.css?v=3">
 <style>
 .hero-f{grid-template-columns:minmax(0,1fr) clamp(260px,24vw,340px);gap:clamp(24px,3vw,56px);padding:40px 0 32px;min-height:calc(100lvh - 96px)}
 .hero-f h1{font-size:clamp(46px,min(7.7vw,14.4vh),128px)}
@@ -321,7 +316,7 @@ a[href^="tel:"]{white-space:nowrap}
 
 <section class="dark" id="richieste" style="position:relative;z-index:20;min-height:auto;padding-top:72px;padding-bottom:72px;background:#0e0f14">
 <div class="sec-head"><h2 data-words>Come possiamo aiutarti?</h2><div class="rule" data-rule></div><p class="lead" data-rise style="text-transform:uppercase">Scegli la richiesta: dopo l’invio ricevi subito la conferma di ricezione.</p></div>
-<div class="grid" data-rise><a class="card" href="appuntamento.html"><h3>Prenota un appuntamento</h3><p>Scegli giorno e fascia oraria, ti confermiamo noi.</p><span class="go">Apri il modulo <i aria-hidden="true">→</i></span></a><a class="card" href="informazioni.html"><h3>Richiedi informazioni</h3><p>Una domanda sui servizi? Compila il modulo.</p><span class="go">Apri il modulo <i aria-hidden="true">→</i></span></a><a class="card" href="preventivo.html"><h3>Richiedi un preventivo</h3><p>Descrivi l’attrezzatura, ricevi un preventivo chiaro.</p><span class="go">Apri il modulo <i aria-hidden="true">→</i></span></a><a class="card" href="registrazione.html"><h3>Registrati a un servizio</h3><p>Attiva manutenzione periodica o assistenza.</p><span class="go">Apri il modulo <i aria-hidden="true">→</i></span></a><a class="card" href="ricontatto.html"><h3>Ti richiamiamo noi</h3><p>Lasci il numero, ti chiamiamo noi.</p><span class="go">Apri il modulo <i aria-hidden="true">→</i></span></a></div></section>
+<div class="vv-hg" data-vivo="moduli"><nav class="vv-hv" aria-label="Scegli il modulo"><a data-voce href="preventivo.html"><b>Richiedi un preventivo</b><span>Tocchi la macchina e il difetto, ti rispondiamo entro 48 ore.</span></a><a data-voce href="appuntamento.html"><b>Prenota un appuntamento</b><span>Scegli giorno e fascia oraria, ti confermiamo noi.</span></a><a data-voce href="ricontatto.html"><b>Ti richiamiamo noi</b><span>Lasci il numero, ti chiamiamo noi.</span></a><a data-voce href="informazioni.html"><b>Richiedi informazioni</b><span>Una domanda sui servizi? Scrivila qui.</span></a><a data-voce href="registrazione.html"><b>Registrati a un servizio</b><span>Attiva manutenzione periodica o assistenza.</span></a></nav><div class="vv-hm" aria-live="off"></div></div></section>
 
 <section class="light pk" id="contratti" style="position:relative;z-index:20;min-height:auto;padding:72px clamp(20px,3vw,40px)"><div style="max-width:1100px;margin:0 auto">
 <div class="pk-k">Contratti di manutenzione</div>
@@ -447,7 +442,7 @@ addEventListener("resize",apply);
 targets.forEach(el=>io.observe(el));
 apply();
 </script>
-<script src="/vivo.js?v=2" defer></script>
+<script src="/richieste.js?v=7" defer></script><script src="/vivo.js?v=3" defer></script>
 <div id="mmenu" class="mm" hidden role="dialog" aria-label="Menu"><button class="mm-x" type="button" aria-label="Chiudi il menu">×</button><nav aria-label="Menu"><a href="#servizi">Servizi</a><a href="#contratti">Contratti</a><a href="#area">Zone</a><a href="#chi-siamo">Chi siamo</a><a href="#contatti">Contatti</a></nav><a class="mm-c" href="tel:+393883053433">Chiama 388 305 3433</a></div>
 <script>(()=>{const b=document.querySelector(".mb"),m=document.getElementById("mmenu");if(!b||!m)return;
 const t=o=>{m.hidden=!o;b.setAttribute("aria-expanded",o);document.documentElement.style.overflow=o?"hidden":"";(o?m.querySelector(".mm-x"):b).focus()};
