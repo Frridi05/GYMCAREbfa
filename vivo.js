@@ -147,11 +147,11 @@ function officina(b){
  const riposo=()=>{rs.className="vv-rs";rs.innerHTML=`<h3>${M[id].nome}: tutto a posto</h3><p>Prova a rompere la macchina con uno dei pulsanti qui sopra, o cambia ${M[id].vel.toLowerCase()} sotto il disegno.</p>`};
  function monta(k){id=k;g=null;rip=0;s=scena(k,svg);s.v=cur;svg.setAttribute("aria-label","Disegno animato: una persona usa "+M[k].art);lb.textContent=M[k].vel;vel();rg.querySelectorAll("button").forEach(q=>q.remove());M[k].guasti.forEach(x=>{const q=el(`<button type="button">${x.n}</button>`);q.dataset.id=x.id;q.onclick=()=>rompi(x);rg.append(q)});riposo();premuti();via()}
  function rompi(x){if(rip){rip=0;s.k.ch.setAttribute("visibility","hidden")}g=x;s.g=x.id;s.segna(x,"bad");premuti();rs.className="vv-rs ko";
-  rs.innerHTML=`<h3>${x.n}</h3><dl><div><dt>Di solito è</dt><dd>${x.c}</dd></div><div><dt>Che cosa facciamo</dt><dd>${x.f}</dd></div></dl>${x.al?`<p class="al">${x.al}</p>`:""}<div class="vv-ac"><button type="button" class="vv-go">Ripara</button><a class="vv-wa" href="${chiedi(x)}">Succede anche alla mia: scrivi su WhatsApp</a></div>`;
+  rs.innerHTML=`<h3>${x.n}</h3><dl><div><dt>Di solito è</dt><dd>${x.c}</dd></div><div><dt>Che cosa facciamo</dt><dd>${x.f}</dd></div></dl>${x.al?`<p class="al">${x.al}</p>`:""}<div class="vv-ac"><button type="button" class="vv-go">Ripara</button><a class="vv-wa" href="${chiedi(x)}">Succede anche alla mia: scrivi su WhatsApp</a><a class="vv-wa" href="${prev(id,x.id)}">Chiedi il preventivo</a></div>`;
   rs.querySelector("button").onclick=()=>{if(rip)return;rs.querySelector("button").textContent="Riparazione in corso";if(RM.matches)return finito();s.k.ch.setAttribute("visibility","visible");rip=performance.now();via()};conta("officina_difetto",{macchina:id,difetto:x.id});via()}
  function finito(){const x=g;rip=0;s.k.ch.setAttribute("visibility","hidden");s.g=null;s.segna(x,"fx");(fatti[id]=fatti[id]||new Set()).add(x.id);const n=fatti[id].size,tot=M[id].guasti.length;g=null;premuti();
   const avevaFuoco=rs.contains(document.activeElement);rs.className="vv-rs";
-  rs.innerHTML=`<h3>${n===tot?"Tutti i difetti riparati":"Riparata, si riparte"}</h3><p>${n===tot?"Qui bastano pochi tocchi. Quella vera lasciala a noi: aprire una macchina senza esperienza è pericoloso.":`Hai riparato ${n} ${n===1?"difetto":"difetti"} su ${tot}. Sulla macchina vera la causa certa si trova solo controllandola dal vivo.`}</p><div class="vv-ac"><a class="vv-go" href="${chiedi(x)}">Ho questo problema davvero</a></div>`;
+  rs.innerHTML=`<h3>${n===tot?"Tutti i difetti riparati":"Riparata, si riparte"}</h3><p>${n===tot?"Qui bastano pochi tocchi. Quella vera lasciala a noi: aprire una macchina senza esperienza è pericoloso.":`Hai riparato ${n} ${n===1?"difetto":"difetti"} su ${tot}. Sulla macchina vera la causa certa si trova solo controllandola dal vivo.`}</p><div class="vv-ac"><a class="vv-go" href="${prev(id,x.id)}">Preventivo per questo guasto</a><a class="vv-wa" href="${chiedi(x)}">Scrivi su WhatsApp</a></div>`;
   if(avevaFuoco)rs.querySelector("a").focus({preventScroll:true});conta("officina_ripara",{macchina:id,difetto:x.id});via()}
  monta(id)}
 
@@ -228,8 +228,169 @@ function modulo(f){const nomi=()=>[...new Set([...f.querySelectorAll("[required]
   w.style.setProperty("--k",tot?fatto/tot:0);const t=m?`${m===1?"Manca 1 risposta obbligatoria":`Mancano ${m} risposte obbligatorie`}`:"Tutto pronto: puoi inviare";if(t!==prima)p.textContent=prima=t};
  f.addEventListener("input",upd);f.addEventListener("change",upd);f.addEventListener("reset",()=>setTimeout(upd));upd();setTimeout(upd,300)}
 
+/* ---------- 6. moduli: un percorso a passi costruito sui campi della pagina ----------
+   I campi restano quelli dell'HTML: qui si spostano nei passi, si precompilano e si controllano. Li invia richieste.js. */
+const IC={"Tapis roulant":["tapis","tapis"],"Cyclette / bike":["bike","bike"],"Ellittiche":["ellittica","ell"],"Macchine isotoniche":[null,"rack"],"Cavi e pulegge":["cavi","cavi"],"Altro":[null,null]};
+const icona=k=>`<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${k?P[k][3]:'<circle cx="7" cy="16" r="1.6"/><circle cx="16" cy="16" r="1.6"/><circle cx="25" cy="16" r="1.6"/>'}</svg>`;
+const FURGONE='<path d="M-20-13H6V-9H13L20 0V9H-20Z" fill="var(--fg)" stroke="var(--bg)" stroke-width="2.5"/><path d="M8-6H12L16 0H8Z" fill="var(--bg)"/><path d="M-15-5H1" stroke="#02d2e3" stroke-width="5"/><circle cx="-11" cy="9" r="5" fill="var(--fg)" stroke="var(--bg)" stroke-width="2"/><circle cx="11" cy="9" r="5" fill="var(--fg)" stroke="var(--bg)" stroke-width="2"/>';
+const PASSI={
+"Richiedi un preventivo":[
+ {t:"Che cosa non va?",n:["attrezzature","descrizione"],x:["marca","numero_macchine","urgenza","servizi"],xt:"Aggiungi marca, urgenza o altri servizi"},
+ {t:"Dove ti mandiamo il preventivo?",n:["nome","telefono","citta"],x:["email","struttura","fonte"],xt:"Aggiungi email o nome della palestra"}],
+"Prenota un appuntamento":[
+ {t:"Che cosa ti serve e quando?",n:["tipo_appuntamento","servizio","data_preferita","fascia"],x:["data_alternativa","note"],xt:"Aggiungi una seconda data o una nota"},
+ {t:"Chi veniamo a trovare?",n:["nome","telefono","citta"],x:["email","struttura","fonte"],xt:"Aggiungi email o nome della palestra"}],
+"Registrati a un servizio":[
+ {t:"Quale servizio scegli?",n:["servizio"],x:["numero_macchine","frequenza","note"],xt:"Aggiungi numero di macchine, frequenza o note"},
+ {t:"Con chi parliamo?",n:["nome","struttura","telefono","email"]},
+ {t:"Dove sono le macchine?",n:["indirizzo","citta"],x:["piva","fonte"],xt:"Aggiungi i dati per la fattura"}],
+"Richiedi informazioni":[
+ {t:"Che cosa vuoi sapere?",n:["argomento","messaggio"]},
+ {t:"A chi rispondiamo?",n:["nome","email"],x:["telefono","struttura","fonte"],xt:"Aggiungi telefono o nome della palestra"}],
+"Ti richiamiamo noi":[
+ {t:"Quando ti chiamiamo?",n:["fascia","canale","nome","telefono"],x:["email","struttura","motivo","fonte"],xt:"Aggiungi email, palestra o motivo"}],
+"Richiesta partner rivenditore":[
+ {t:"Di che cosa avete bisogno?",n:["servizi","tipo_attivita"],x:["marche","note"],xt:"Aggiungi marche o note"},
+ {t:"Con chi parliamo?",n:["nome","azienda","telefono","email","zona"]}]};
+const minusc=x=>x.charAt(0).toLowerCase()+x.slice(1);
+const lancia=(e)=>e.dispatchEvent(new Event("input",{bubbles:true}));
+
+function percorso(f){
+ const tipo=(f.querySelector("[name=tipo_richiesta]")||{}).value,conf=PASSI[tipo];if(!conf)return modulo(f);
+ const Q=new URLSearchParams(location.search),card=f.closest(".card"),tutti=n=>[...f.querySelectorAll(`[name="${CSS.escape(n)}"]`)],box=n=>{const e=tutti(n)[0];return e&&e.closest(".f")};
+ const ultimo=[box("privacy"),f.querySelector("#err"),f.querySelector("button[type=submit]").closest(".f")];
+ /* tutti i campi del modulo devono avere un posto: se ne arriva uno nuovo si torna al modulo semplice */
+ const noti=new Set(conf.flatMap(c=>[...c.n,...(c.x||[])]));
+ if([...f.querySelectorAll(".f [name]")].some(e=>e.name!=="privacy"&&!noti.has(e.name))||[...noti].some(n=>!box(n)))return modulo(f);
+ const ob=n=>tutti(n).some(e=>e.required&&!e.disabled)||!!(box(n)&&box(n).hasAttribute("data-one"));
+ const pieno=n=>{const e=tutti(n);return /radio|checkbox/.test(e[0].type)?e.some(x=>x.checked):!!e[0].value.trim()};
+ const domenica=n=>{const e=tutti(n)[0];return e.hasAttribute("data-date")&&e.value&&new Date(e.value+"T12:00").getDay()===0};
+ const guasto=n=>{const e=tutti(n)[0];if(e.disabled)return"";if(domenica(n))return"di domenica non fissiamo appuntamenti, scegli un altro giorno";if(!pieno(n))return ob(n)?"manca":"";const v=e.validity;return v.typeMismatch||v.badInput||v.rangeUnderflow||v.rangeOverflow||v.patternMismatch?"da controllare":""};
+ const nome=n=>n==="privacy"?"Consenso privacy":tutti(n)[0].dataset.l;
+ let qui=0;
+
+ /* passi */
+ const passi=conf.map((c,i)=>{const s=el(`<section class="vv-ps" tabindex="-1" aria-label="${c.t}"><h2>${c.t}</h2></section>`);
+  c.n.forEach(n=>s.append(box(n)));
+  if(c.x){const d=el(`<details class="f full vv-dt"><summary>${c.xt}</summary><div></div></details>`);c.x.forEach(n=>d.lastChild.append(box(n)));s.append(d)}
+  s.append(el('<p class="vv-er" role="alert" hidden></p>'));
+  if(i<conf.length-1){const a=el('<div class="f full vv vv-av"><button type="button" class="vv-go">Avanti</button></div>');a.firstChild.onclick=()=>avanti();s.append(a)}else ultimo.forEach(x=>s.append(x));
+  if(i){const b=el('<div class="vv-in2"><p></p><button type="button">Cambia</button></div>');b.lastChild.onclick=()=>vai(i-1);s.querySelector("h2").before(b)}
+  f.append(s);return s});
+ const wa=el('<p class="vv-wq"><span></span> <a target="_blank" rel="noopener">Manda tutto su WhatsApp</a></p>');f.append(wa);
+
+ /* omino che corre verso l'invio */
+ const pr=el(`<div class="vv vv-pr"><div class="t"><div class="r"><svg viewBox="0 0 38 44" fill="none" stroke="var(--fg)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="23" cy="7" r="5" fill="var(--fg)" stroke="none"/><path d="M20 15L16 27L24 32L21 41M16 27L11 34L3 34M20 16L28 21L33 17M20 16L11 18L8 24"/></svg></div></div><p role="status"></p></div>`);f.prepend(pr);
+ const camera=i=>[...conf[i].n,...(conf[i].x||[]),...(i===conf.length-1?["privacy"]:[])];
+ let prima="";
+ const upd=()=>{const n=[...noti,"privacy"].filter(ob),m=n.filter(x=>guasto(x)).length;pr.style.setProperty("--k",(n.length-m)/n.length);
+  const t=(conf.length>1?`Passo ${qui+1} di ${conf.length}. `:"")+(m?m===1?"Manca 1 risposta":`Mancano ${m} risposte`:"Tutto pronto: puoi inviare");const p=pr.querySelector("p");if(t!==prima)p.textContent=prima=t;pr.classList.toggle("ok",!m);
+  const righe=[...noti].filter(x=>pieno(x)&&!tutti(x)[0].disabled).map(x=>nome(x)+": "+tutti(x).filter(e=>/radio|checkbox/.test(e.type)?e.checked:true).map(e=>e.value.trim()).join(", "));
+  wa.querySelector("a").href=WA(`Ciao GymCare, vi scrivo dal modulo "${tipo}" del sito.`+(righe.length?"\n"+righe.join("\n"):""));
+  passi.forEach((s,i)=>{const b=s.querySelector(".vv-in2 p");if(b)b.textContent=riassunto(i-1)})};
+ const riassunto=i=>{const c=conf[i],v=n=>pieno(n)?tutti(n).filter(e=>/radio|checkbox/.test(e.type)?e.checked:true).map(e=>e.type==="date"?new Date(e.value+"T12:00").toLocaleDateString("it-IT",{weekday:"long",day:"numeric",month:"long"}):e.value.trim()).join(", "):"";
+  if(c.n.includes("descrizione"))return v("descrizione")||v("attrezzature");return c.n.map(v).filter(Boolean).map(x=>x.replace(/ \(gratuito.*/,"")).join(", ")};
+
+ /* controllo del passo, con il nome di ciò che manca */
+ const controlla=i=>{const r=camera(i).map(n=>[n,guasto(n)]).filter(x=>x[1]),p=passi[i].querySelector(".vv-er");f.querySelectorAll(".vv-no").forEach(x=>x.classList.remove("vv-no"));
+  if(!r.length){p.hidden=true;return true}
+  const manca=r.filter(x=>x[1]==="manca").map(x=>nome(x[0])),altri=r.filter(x=>x[1]!=="manca").map(x=>nome(x[0])+": "+x[1]);
+  p.textContent=[manca.length?"Manca ancora: "+manca.join(", "):"",...altri].filter(Boolean).join(". ")+".";p.hidden=false;
+  r.forEach(x=>{const b=box(x[0]);b.classList.add("vv-no");const d=b.closest("details");if(d)d.open=true});
+  const b=box(r[0][0]),z=b.querySelector("button")||tutti(r[0][0])[0];b.scrollIntoView({block:"center",behavior:RM.matches?"auto":"smooth"});z.focus({preventScroll:true});return false};
+ const vai=(i,muto)=>{qui=i;passi.forEach((s,j)=>s.hidden=j!==i);upd();if(muto)return;passi[i].focus({preventScroll:true});const y=card.getBoundingClientRect().top;if(y<0||y>innerHeight*.6)scrollTo({top:scrollY+y-12,behavior:RM.matches?"auto":"smooth"});conta("modulo_passo",{form_name:tipo,passo:i+1})};
+ const avanti=()=>{if(controlla(qui))vai(qui+1)};
+ /* prima di richieste.js: porta al primo passo con qualcosa che manca */
+ document.addEventListener("submit",e=>{if(e.target!==f)return;
+  f.querySelectorAll("[data-date],[data-one] input").forEach(x=>x.setCustomValidity(""));
+  const stop=()=>{e.preventDefault();e.stopImmediatePropagation()};
+  if(qui<conf.length-1){stop();return avanti()}
+  const i=passi.findIndex((s,j)=>camera(j).some(n=>guasto(n)));if(i<0)return;stop();if(i!==qui)vai(i,true);controlla(i)},true);
+
+ /* tendine corte: diventano pulsanti */
+ const chips=[];
+ ["tipo_appuntamento","fascia","canale","argomento","tipo_attivita","urgenza","frequenza"].forEach(n=>{const s=f.querySelector(`select[name=${n}]`);if(!s)return;
+  const g=el(`<div class="vv vv-ch" role="group" aria-label="${s.dataset.l}"></div>`);
+  [...s.options].slice(1).forEach(o=>{const m=o.text.match(/^(.*?) \((.{25,})\)$/),q=el('<button type="button"></button>');q.textContent=m?m[1]:o.text;if(m){const k=document.createElement("small");k.textContent=m[2];q.append(k)}
+   q.onclick=()=>{s.value=s.value===o.value&&!s.required?"":o.value;lancia(s)};q.dataset.v=o.value;g.append(q)});
+  s.classList.add("vv-nas");s.tabIndex=-1;s.setAttribute("aria-hidden","true");s.after(g);
+  const l=s.closest(".f").querySelector("label");if(l)l.removeAttribute("for");
+  chips.push(()=>g.querySelectorAll("button").forEach(q=>q.setAttribute("aria-pressed",q.dataset.v===s.value)))});
+
+ /* giorni: i prossimi dieci, senza domeniche */
+ const dt=f.querySelector("[name=data_preferita]");if(dt){const g=el('<div class="vv vv-ch vv-gg" role="group" aria-label="Prossimi giorni"></div>'),d=new Date();d.setHours(12,0,0,0);
+  for(let i=0;i<10;){d.setDate(d.getDate()+1);if(!d.getDay())continue;i++;const v=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"),q=el(`<button type="button" data-v="${v}" aria-label="${d.toLocaleDateString("it-IT",{weekday:"long",day:"numeric",month:"long"})}"><small>${d.toLocaleDateString("it-IT",{weekday:"short"})}</small><b>${d.getDate()}</b><small>${d.toLocaleDateString("it-IT",{month:"short"})}</small></button>`);q.onclick=()=>{dt.value=v;lancia(dt)};g.append(q)}
+  dt.before(g);dt.closest(".f").classList.add("full");chips.push(()=>g.querySelectorAll("button").forEach(q=>q.setAttribute("aria-pressed",q.dataset.v===dt.value)))}
+
+ /* numero di macchine: meno e più */
+ f.querySelectorAll("input[type=number]").forEach(n=>{const g=el('<div class="vv vv-nm"><button type="button" aria-label="Una in meno">−</button><button type="button" aria-label="Una in più">+</button></div>');n.before(g);g.firstChild.after(n);
+  const q=k=>()=>{const v=Math.max(+n.min||1,(parseInt(n.value,10)||0)+k);n.value=n.max?Math.min(+n.max,v):v;lancia(n)};g.firstChild.onclick=q(-1);g.lastChild.onclick=q(1)});
+
+ /* preventivo: la macchina che si rompe come la tua */
+ let scegli=null,azzera=()=>{};
+ const desc=f.querySelector("[name=descrizione]"),att=tutti("attrezzature");
+ if(desc&&att.length){
+  box("attrezzature").querySelector("legend").textContent="Tocca la tua macchina";
+  att.forEach(a=>a.closest(".opt").insertBefore(el(`<span class="vv-ic">${icona((IC[a.value]||[])[1])}</span>`),a.nextSibling));box("attrezzature").classList.add("vv-mc");
+  const sc=el(`<div class="f full vv vv-ro" hidden><div class="vv-st"><svg class="vv-sc" viewBox="40 18 560 372" role="img"></svg></div><fieldset class="vv-ch"><legend></legend></fieldset><p class="al" role="status"></p></div>`);
+  const ge=el('<fieldset class="f full vv vv-ch"><legend>Oppure ti serve</legend></fieldset>');
+  box("descrizione").before(sc,ge);box("descrizione").querySelector("label").textContent="Il problema, con le tue parole";
+  const svg=sc.querySelector("svg"),rg=sc.querySelector("fieldset"),al=sc.querySelector(".al"),dif={},gen=new Set();let cur=null,s=null,auto="",nuovi=new Set();
+  const via=anima(svg,(t,dt)=>{if(s)M[s.id].passo(s,t,dt||(RM.matches?.3:0))});
+  const GEN=[["Controllo periodico","Manutenzione ordinaria","Vorrei un controllo periodico."],["Montaggio","Installazione e montaggio","Ho attrezzature da montare."],["Pezzo di ricambio","Fornitura ricambi","Mi serve un pezzo di ricambio."]];
+  const spunta=(v,on)=>{const c=tutti("servizi").find(x=>x.value===v);if(!c)return;if(on&&!c.checked){c.checked=true;nuovi.add(v)}else if(!on&&nuovi.has(v)){c.checked=false;nuovi.delete(v)}};
+  const scrivi=()=>{const r=[];for(const k in dif)if(dif[k].size)r.push(M[k].nome+": "+M[k].guasti.filter(g=>dif[k].has(g.id)).map(g=>minusc(g.n)).join(", ")+".");GEN.forEach(g=>gen.has(g[0])&&r.push(g[2]));
+   const n=r.join(" "),v=desc.value;desc.value=auto&&v.includes(auto)?v.replace(auto,()=>n).trim():v.trim()?(n?n+"\n"+v.trim():v):n;auto=n;
+   spunta("Riparazione guasti",Object.values(dif).some(x=>x.size));GEN.forEach(g=>spunta(g[1],gen.has(g[0])));lancia(desc)};
+  const mostra=k=>{cur=k;sc.hidden=!k;if(!k)return;const m=M[k];s=scena(k,svg);s.v=4;svg.setAttribute("aria-label","Disegno animato: una persona usa "+m.art);rg.firstChild.textContent="Che cosa fa?";rg.querySelectorAll("button").forEach(q=>q.remove());
+   m.guasti.forEach(g=>{const q=el(`<button type="button">${g.n}</button>`);q.onclick=()=>rompi(k,g,!(dif[k]&&dif[k].has(g.id)));q.dataset.g=g.id;rg.append(q)});const u=m.guasti.filter(g=>dif[k]&&dif[k].has(g.id)).pop();effetto(k,u);via()};
+  const effetto=(k,g)=>{s.g=g?g.id:null;s.segna(g||null,"bad");if(!g||g.id!=="fumo")s.fumo(false);al.textContent=g&&g.al||"";rg.querySelectorAll("button").forEach(q=>q.setAttribute("aria-pressed",!!(dif[k]&&dif[k].has(q.dataset.g))));via()};
+  const rompi=(k,g,on)=>{const z=dif[k]=dif[k]||new Set();on?z.add(g.id):z.delete(g.id);effetto(k,on?g:M[k].guasti.filter(x=>z.has(x.id)).pop());scrivi();if(on)conta("modulo_difetto",{macchina:k,difetto:g.id})};
+  GEN.forEach(g=>{const q=el(`<button type="button" aria-pressed="false">${g[0]}</button>`);q.onclick=()=>{gen.has(g[0])?gen.delete(g[0]):gen.add(g[0]);q.setAttribute("aria-pressed",gen.has(g[0]));scrivi()};ge.append(q)});
+  att.forEach(a=>a.addEventListener("change",()=>{const k=(IC[a.value]||[])[0];if(a.checked)return mostra(k);if(k&&dif[k]){delete dif[k];scrivi()}const r=att.filter(x=>x.checked).map(x=>(IC[x.value]||[])[0]).filter(Boolean).pop();if(!r||k===cur)mostra(r||null)}));
+  scegli=(k,gid)=>{const a=att.find(x=>x.value===k||(IC[x.value]||[])[0]===k);if(!a)return false;a.checked=true;const id=IC[a.value][0];mostra(id);const g=id&&M[id].guasti.find(x=>x.id===gid);if(g)rompi(id,g,true);return!!g};
+  azzera=()=>{for(const k in dif)delete dif[k];gen.clear();nuovi.clear();auto="";ge.querySelectorAll("button").forEach(q=>q.setAttribute("aria-pressed",false));mostra(null)}}
+
+ /* contratto già scelto dal link: si parte dai contatti */
+ const sinc=()=>{chips.forEach(c=>c());upd();const p=passi[qui].querySelector(".vv-er");if(!p.hidden){f.querySelectorAll(".vv-no").forEach(b=>{const e=b.querySelector("[name]");if(e&&!guasto(e.name))b.classList.remove("vv-no")});if(!f.querySelector(".vv-no"))p.hidden=true}};
+ f.addEventListener("input",sinc);f.addEventListener("change",sinc);f.addEventListener("reset",()=>setTimeout(()=>{azzera();vai(0,true);sinc();passi[0].focus({preventScroll:true})}));
+ f.classList.add("vv-fm");vai(0,true);
+ const pronto=scegli&&Q.get("macchina")&&scegli(Q.get("macchina"),Q.get("guasto"));
+ if(Q.get("servizi")&&passi[0].querySelector("details"))passi[0].querySelector("details").open=true;
+ if(pronto||(Q.get("servizio")&&conf[0].n[0]==="servizio"&&pieno("servizio")))vai(1,true);
+ /* registrazione.html regola la ragione sociale dopo di noi */
+ sinc();setTimeout(sinc,300);
+
+ /* telefono in orario o no: lun–ven 8–18, ora italiana */
+ let ora=[0,0];try{const p=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Rome",weekday:"short",hour:"numeric",hour12:false}).formatToParts(new Date()).map(x=>[x.type,x.value]));ora=[!/Sat|Sun/.test(p.weekday),+p.hour]}catch(_){}
+ wa.querySelector("span").textContent=ora[0]&&ora[1]>=8&&ora[1]<18?"Fai prima a scrivere?":"Il telefono risponde lun–ven 8–18. Per scrivere va bene anche adesso.";
+
+ /* richiesta inviata: il furgone attraversa la scheda */
+ const ok=document.getElementById("ok");if(ok)new MutationObserver(()=>{if(ok.hidden)return;ok.querySelector(".vv-ar")?.remove();ok.querySelector(".mk").before(el(`<div class="vv-ar" aria-hidden="true"><svg viewBox="-24 -16 48 32">${FURGONE}</svg></div>`))}).observe(ok,{attributes:true,attributeFilter:["hidden"]})}
+
+/* ---------- 7. pulsanti di contatto ---------- */
+const PULS=".cta,.hc,.lp-b,.pk-b,.btn,.go,.gcq a,.vv-go,.vv-wa,.lp-tel,.vv-av button";
+/* al tocco saltano fuori dadi e rondelle */
+function bulloni(e){const b=e.target.closest&&e.target.closest(PULS);if(!b||RM.matches||e.button>0)return;
+ const s=el('<div class="vv-bu" aria-hidden="true"></div>');s.style.left=e.clientX+"px";s.style.top=e.clientY+"px";
+ for(let i=0;i<9;i++){const a=i/9*T2+Math.random()*.5,r=46+Math.random()*44,q=el(`<svg viewBox="-10 -10 20 20"><path fill-rule="evenodd" d="${i%3?"M-9 0L-4.5-7.8H4.5L9 0L4.5 7.8H-4.5Z":"M-8 0A8 8 0 1 0 8 0A8 8 0 1 0-8 0Z"}M-3.6 0A3.6 3.6 0 1 0 3.6 0A3.6 3.6 0 1 0-3.6 0Z"/></svg>`);
+  q.style.color=i%2?"#02d2e3":"#8d9aa3";s.append(q);const x=Math.cos(a)*r,y=Math.sin(a)*r;
+  q.animate&&q.animate([{transform:"translate(-50%,-50%) scale(.4)",opacity:1},{transform:`translate(calc(-50% + ${x}px),calc(-50% + ${y-18}px)) rotate(${x*3}deg)`,opacity:1,offset:.55},{transform:`translate(calc(-50% + ${x*1.25}px),calc(-50% + ${y+46}px)) rotate(${x*5}deg)`,opacity:0}],{duration:620,easing:"cubic-bezier(.2,.7,.4,1)",fill:"forwards"})}
+ document.body.append(s);setTimeout(()=>s.remove(),700)}
+/* cornetta che squilla e fumetto che scrive, dove il pulsante non ha già un disegno */
+const CORN='<svg class="vv-pi sq" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15 15 0 006.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg>';
+const FUM='<svg class="vv-pi fu" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 4H21V17H11L6 21V17H3Z"/><g fill="currentColor"><circle cx="8" cy="10.5" r="1.5"/><circle cx="12" cy="10.5" r="1.5"/><circle cx="16" cy="10.5" r="1.5"/></g></svg>';
+function pulsanti(){document.addEventListener("pointerdown",bulloni,{passive:true});
+ document.querySelectorAll(PULS).forEach(b=>{const h=b.getAttribute("href")||"";if(b.querySelector(".vv-pi"))return;
+  if(h.startsWith("tel:")){const s=b.querySelector("svg");if(s)s.classList.add("vv-pi","sq");else b.insertAdjacentHTML("afterbegin",CORN)}
+  else if(h.includes("wa.me")&&!b.matches(".vv-wa"))b.insertAdjacentHTML("afterbegin",FUM)})}
+
+/* ---------- 8. dalla pagina al preventivo con la macchina già scelta ---------- */
+const PAG=location.pathname.replace(/^\/|\.html$/g,"").replace(/^index$/,"")||"home";
+const prev=(m,g)=>"preventivo.html?macchina="+encodeURIComponent(m)+(g?"&guasto="+g:"")+(CITTA?"&citta="+encodeURIComponent(CITTA):"")+"&da="+encodeURIComponent(PAG);
+
 const MOD={officina,montaggio,sala,zona:cercaZona};
 const go=()=>{document.querySelectorAll("[data-vivo]").forEach(b=>{try{MOD[b.dataset.vivo](b)}catch(e){console.error("vivo",e);b.hidden=true}});
- for(const f of[furgone,()=>{const m=document.querySelector("#marche");m&&cercaMarca(m)},()=>{const f=document.querySelector(".card>form");f&&modulo(f)}])try{f()}catch(e){console.error("vivo",e)}};
+ for(const f of[furgone,()=>{const m=document.querySelector("#marche");m&&cercaMarca(m)},()=>{const f=document.querySelector(".card>form");f&&percorso(f)},()=>setTimeout(pulsanti)])try{f()}catch(e){console.error("vivo",e)}};
 document.readyState==="loading"?document.addEventListener("DOMContentLoaded",go):go();
 })();
