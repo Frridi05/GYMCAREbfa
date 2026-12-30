@@ -92,7 +92,7 @@ section.vv-home{display:block;overflow:clip}
 @media(prefers-reduced-motion:reduce){.vv-gr button.pn{animation:none}.vv-pr .r,.vv-pr .t::after,.vv-tp li{transition:none}}
 .vv-zn{padding-block:0 8px!important}
 /* su telefono il disegno resta in vista mentre si toccano i pulsanti sotto */
-@media(max-width:900px) and (min-height:640px){.vv-g>.vv-st{position:sticky;top:0;z-index:3;box-shadow:0 10px 0 var(--bg)}}
+@media(max-width:900px) and (min-height:640px){.vv-g>.vv-st{position:sticky;top:30px;z-index:3;box-shadow:0 10px 0 var(--bg)}}
 
 /* moduli a passi */
 form.vv-fm{display:block}
