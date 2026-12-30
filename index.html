@@ -96,7 +96,8 @@ h2{font-size:clamp(40px,5.2vw,76px);color:var(--acc)}
 .regions{margin-top:28px;display:grid;gap:10px;font-size:13px;line-height:1.5}.regions b{color:var(--acc);font-weight:500;margin-right:8px}
 .map{position:relative;width:100%;max-width:520px;justify-self:center}
 .map svg{display:block;width:100%;height:auto;max-height:64vh;overflow:visible}
-.map .mr{fill:#3a3f4c;background:#3a3f4c}.map .mp{fill:#0d5a63;background:#0d5a63}.map .ms{fill:#02d2e3;background:#02d2e3}
+/* il colore sta su ogni provincia: preso solo dal gruppo, dopo la visita al link diventerebbe nero */
+.map .mr,.map .mr path{fill:#3a3f4c;background:#3a3f4c}.map .mp,.map .mp path{fill:#0d5a63;background:#0d5a63}.map .ms,.map .ms path{fill:#02d2e3;background:#02d2e3}
 .map g path{stroke:#0e0f14;stroke-width:1;stroke-linejoin:round;transition:fill .15s}.map g .on,.map g .on path{fill:#f7fafb}
 .map svg a{outline:0}.map svg>circle,.map svg>path,.map text{pointer-events:none}
 .map .mt{position:absolute;left:0;top:0;z-index:2;padding:10px 14px;background:#f7fafb;color:#0e0f14;font-size:14px;line-height:1.35;white-space:nowrap;pointer-events:none;box-shadow:0 6px 24px rgb(0 0 0/.45)}.map .mt[hidden]{display:none}
