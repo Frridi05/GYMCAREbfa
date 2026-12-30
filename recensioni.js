@@ -2,6 +2,7 @@
    (se non ce ne sono, le ultime tre delle altre province).
    Si aggiungono, modificano e cancellano dall'area staff (Gestionale > Recensioni): il sito le legge da lì.
    L'elenco qui sotto è solo la copia di riserva, usata se il database non risponde.
+   Una recensione di sole stelle (testo vuoto) si vede solo nella pagina della sua provincia, non in home.
    provincia = la PROVINCIA del cliente, non il comune (San Felice sul Panaro -> "Modena"). */
 const RISERVA = [
   { provincia: "Modena", nome: "Vittorio C.", stelle: 5, testo: "Cortesia, puntualità, disponibilità e competenza. Sicuramente consigliato." },
@@ -19,10 +20,11 @@ const RISERVA = [
   } catch (_) { /* resta la copia di riserva */ }
   const chiave = s => s.toLowerCase().replace(/\s+/g, "-");
   const dove = box.dataset.provincia;
-  let mie = dove === "tutte" ? elenco : elenco.filter(r => chiave(r.provincia) === dove);
+  const scritte = elenco.filter(r => (r.testo || "").trim());
+  let mie = dove === "tutte" ? scritte : elenco.filter(r => chiave(r.provincia) === dove);
   if (!mie.length) {
     /* nessuna recensione di questa provincia: si mostrano le altre, ognuna con la sua provincia vera */
-    mie = elenco.slice(0, 3);
+    mie = scritte.slice(0, 3);
     const h = box.querySelector("h2");
     if (h) h.textContent = "Cosa dicono i nostri clienti";
   }
@@ -41,7 +43,10 @@ const RISERVA = [
     const f = el("figure", "rvc"), s = el("div", "rvs", "★".repeat(r.stelle) + "☆".repeat(5 - r.stelle));
     s.setAttribute("role", "img");
     s.setAttribute("aria-label", r.stelle + " stelle su 5");
-    f.append(s, el("blockquote", "", "“" + r.testo + "”"), el("figcaption", "", r.nome + (r.provincia ? ", " + r.provincia : "") + " · recensione su Google"));
+    const testo = (r.testo || "").trim();
+    f.append(s);
+    if (testo) f.append(el("blockquote", "", "“" + testo + "”"));
+    f.append(el("figcaption", "", r.nome + (r.provincia ? ", " + r.provincia : "") + " · recensione su Google"));
     griglia.append(f);
   }
   box.append(griglia);
