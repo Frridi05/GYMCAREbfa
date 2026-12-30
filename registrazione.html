@@ -45,4 +45,6 @@
 <script src="config.js"></script><script src="sito.js?v=5" defer></script><script src="richieste.js?v=6"></script>
 <script>/* Piano Casa: un privato non ha una ragione sociale */
 (()=>{const f=document.querySelector("form"),s=f.struttura,upd=()=>{const c=(f.servizio.value||"").startsWith("Piano Casa");s.closest(".f").hidden=c;s.required=!c;s.disabled=c};
-f.addEventListener("change",upd);f.addEventListener("reset",()=>setTimeout(upd));upd()})()</script></body></html>
+f.addEventListener("change",upd);f.addEventListener("reset",()=>setTimeout(upd));upd();
+/* numero di macchine scelto in "Trova il tuo pacchetto" */
+const n=parseInt(new URLSearchParams(location.search).get("macchine"),10);if(n>0&&n<100)f.numero_macchine.value=n})()</script></body></html>

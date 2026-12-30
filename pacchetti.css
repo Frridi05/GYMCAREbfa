@@ -1,0 +1,42 @@
+/* "Trova il tuo pacchetto" in contratti.html */
+.tp{scroll-margin-top:0}
+.tp-g{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:36px clamp(28px,5vw,80px);margin-top:clamp(28px,3vw,44px);align-items:start}
+.tp fieldset{border:0;margin:0;padding:0;min-width:0}.tp fieldset+fieldset{margin-top:34px}
+.tp legend{padding:0;margin-bottom:14px;font-weight:700;font-size:19px}
+.tp-o{display:grid;gap:8px}.tp-o.h{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tp-o label{position:relative;display:flex;align-items:center;gap:14px;min-height:56px;padding:8px 16px;border:2px solid #3a3f4c;cursor:pointer;font-weight:700;line-height:1.25;transition:background .15s,color .15s,border-color .15s}
+.tp-o.h label{justify-content:center;text-align:center;padding:8px}
+.tp-o label:hover{border-color:var(--acc)}
+.tp-o input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.tp-o label:has(:checked){background:var(--acc);border-color:var(--acc);color:var(--ink)}
+.tp-o label:has(:focus-visible){outline:3px solid #fff;outline-offset:3px}
+.tp-o svg{width:32px;height:32px;flex:none}
+.tp-n{display:flex;align-items:center;gap:12px}
+.tp-n button{flex:none;width:48px;height:48px;border:2px solid #3a3f4c;background:none;color:#fff;font:700 26px/1 var(--sans);cursor:pointer}.tp-n button:hover{border-color:var(--acc);color:var(--acc)}
+.tp-n input{flex:1;min-width:0;height:48px;margin:0;accent-color:var(--acc);cursor:pointer}
+.tp-n output{flex:none;min-width:1.5em;text-align:right;font:700 48px/1 var(--disp);color:var(--acc)}
+.tp-h{margin-top:10px;font-size:16px;line-height:1.4;color:#cfd8dd}
+.tp-r{border:1px solid #2a2d36;background:#15171e}
+.tp-room{display:flex;flex-wrap:wrap;align-content:flex-end;align-items:flex-end;gap:10px 14px;height:210px;padding:20px 24px 0;border-bottom:4px solid #3a3f4c;overflow:hidden}
+.tp-room svg{width:var(--m,64px);height:var(--m,64px);color:#8c98a1;animation:tp-in .35s var(--ease) both}
+.tp-room svg.ok{color:var(--acc);animation:tp-ok .45s var(--ease)}
+@keyframes tp-in{from{transform:translateY(-36px);opacity:0}}
+@keyframes tp-ok{40%{transform:translateY(-8px)}}
+.tp-y{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));list-style:none;margin:0;padding:22px 24px 0}
+.tp-y li{position:relative;text-align:center;font-size:14px;color:#9aa6ae;padding-top:26px}
+.tp-y li::before{content:"";position:absolute;top:8px;left:0;right:0;height:2px;background:#3a3f4c}
+.tp-y li.p::before{background:var(--acc)}
+.tp-y li.v::after{content:"";position:absolute;top:2px;left:calc(50% - 7px);width:14px;height:14px;background:#15171e;border:2px solid #9aa6ae;transform:rotate(45deg);transition:background .2s,border-color .2s}
+.tp-y li.v.p{color:#fff;font-weight:700}.tp-y li.v.p::after{background:var(--acc);border-color:var(--acc)}
+.tp-c{padding:6px 24px 0;font-size:16px;color:#cfd8dd}
+.tp-b{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px 28px;align-items:end;padding:26px 24px 24px}
+.tp-b h3{font-size:clamp(28px,3vw,40px)}
+.tp-pr{margin-top:6px;font:700 clamp(46px,5.4vw,72px)/1.05 var(--disp);color:var(--acc)}.tp-pr small{font:400 17px var(--sans);color:#fff;margin-left:8px}
+.tp-b ul{grid-column:1/-1;list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 28px;font-size:17px;line-height:1.35}
+.tp-b li{position:relative;padding-left:22px}.tp-b li::before{content:"";position:absolute;left:2px;top:.42em;width:8px;height:8px;background:var(--acc);transform:rotate(45deg)}
+.tp-a{display:grid;gap:10px;justify-items:end}.tp-a a:not(.lp-b){color:#fff;font-size:16px}
+.tp-a .lp-b:hover{background:#fff;border-color:#fff;color:var(--ink)}
+.tp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:820px){.tp-g{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.tp-room{height:160px;padding-inline:16px}.tp-y{padding-inline:12px}.tp-c,.tp-b{padding-inline:16px}.tp-b,.tp-b ul{grid-template-columns:minmax(0,1fr)}.tp-a{justify-items:stretch;order:3}.tp-a a:not(.lp-b){text-align:center;padding:8px}.tp-o.h label{font-size:16px}}
+@media(prefers-reduced-motion:reduce){.tp-room svg,.tp-room svg.ok{animation:none}.tp *{transition:none!important}}
