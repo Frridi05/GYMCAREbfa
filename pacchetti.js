@@ -30,7 +30,7 @@ const FORME=["tapis","bike","cavi","ellittica","vogatore"];
 const macchine=n=>{
  while(room.children.length>n)room.lastElementChild.remove();
  while(room.children.length<n){const i=room.children.length;room.insertAdjacentHTML("beforeend",'<svg viewBox="0 0 32 32"><use href="#m-'+FORME[i%5]+'"/></svg>')}
- const w=room.clientWidth-32,h=room.clientHeight-20;let m=132;
+ const w=room.clientWidth-49,h=room.clientHeight-20;let m=132;
  while(m>18&&Math.ceil(n/Math.max(1,Math.floor((w+14)/(m+14))))*(m+10)>h)m-=2;
  room.style.setProperty("--m",m+"px");
 };
