@@ -1,5 +1,5 @@
 /* Parti interattive GymCare: officina, montaggio, disegna la sala, cerca zona e marca, avanzamento moduli.
-   Si carica dopo tema.css. Prefisso vv-. Il codice è in vivo.js. */
+   Si carica dopo landing.css e prima di tema.css. Prefisso vv-. Il codice è in vivo.js. */
 .vv{--vc:#fff;--vs:rgb(9 10 11/.68);--va:#007f8a;--bad:#e8431f;text-transform:none;line-height:1.5;font-size:18px}
 html[data-theme=dark] .vv{--vc:#1c1f27;--vs:rgb(238 242 244/.72);--va:#02d2e3;--bad:#ff6a48}
 .vv *{box-sizing:border-box}
