@@ -401,7 +401,8 @@ function moduliHome(b){const posto=b.querySelector(".vv-hm"),voci=[...b.querySel
    if(tocco){const y=posto.getBoundingClientRect().top;if(y<0||y>innerHeight*.6)scrollTo({top:scrollY+y-20,behavior:RM.matches?"auto":"smooth"});conta("home_modulo",{pagina:u})}
   }).catch(e=>{console.warn("modulo",e);if(tocco)location.href=a.href})};
  voci.forEach(a=>a.addEventListener("click",e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||!window.gcModulo)return;e.preventDefault();apri(a,true)}));
- new IntersectionObserver((e,o)=>{if(e.some(x=>x.isIntersecting)){o.disconnect();if(!ora&&window.gcModulo)apri(voci[0])}},{rootMargin:"900px"}).observe(b)}
+ /* al primo gesto, non quando ci si arriva: se cresce mentre il menu scorre verso una sezione piu' sotto, si finisce nel punto sbagliato */
+ const primo=()=>{G.forEach(g=>removeEventListener(g,primo));if(!ora&&window.gcModulo)apri(voci[0])},G=["pointermove","pointerdown","touchstart","keydown","scroll"];G.forEach(g=>addEventListener(g,primo,{passive:true}))}
 
 const MOD={moduli:moduliHome,officina,montaggio,sala,zona:cercaZona};
 const go=()=>{document.querySelectorAll("[data-vivo]").forEach(b=>{try{MOD[b.dataset.vivo](b)}catch(e){console.error("vivo",e);b.hidden=true}});

@@ -63,6 +63,13 @@ const css=`
 .gcp svg{position:absolute;left:0;bottom:3px;width:23px;height:26px}.gcp .b{display:none}.gcp.p .a{display:none}.gcp.p .b{display:block}
 .gcp b{position:absolute;right:14px;top:0;font-variant-numeric:tabular-nums}.gcp.f{color:#02d2e3}
 html{scroll-padding-top:30px}
+/* computer: passata la testata, la stessa barra segue la pagina, piu' bassa */
+header.gcs{position:fixed;z-index:2147481700;top:30px;left:0;right:0;height:60px;padding:0 clamp(20px,3vw,40px);box-sizing:border-box;background:var(--bg,#f7fafb);color:var(--fg,#0e0f14);border-bottom:2px solid #02d2e3;text-transform:uppercase;font-family:"Space Grotesk",system-ui,sans-serif;line-height:1.1;animation:gcs .22s ease-out}
+header.gcs img{height:36px!important}header.gcs .tt{height:44px}
+@keyframes gcs{from{transform:translateY(-60px)}}
+@media(prefers-reduced-motion:reduce){header.gcs{animation:none}}
+@media(min-width:821px){html{scroll-padding-top:90px}}
+@media print{header.gcs{position:static}}
 @media print{.gcq,.gcb,.gch,.gca,.gcp{display:none!important}}`;
 const st2=document.createElement("style");st2.textContent=css;document.head.append(st2);
 function banner(force){
@@ -95,8 +102,18 @@ function home(){
  b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>Home';
  b.addEventListener("click",()=>{scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"});const t=document.querySelector("header a");t&&setTimeout(()=>t.focus({preventScroll:true}),600)});
  document.body.append(b);
- let tk=false;const upd=()=>{tk=false;b.classList.toggle("on",scrollY>500)};
+ let tk=false;const seg=segue(),upd=()=>{tk=false;seg();b.classList.toggle("on",scrollY>500)};
  addEventListener("scroll",()=>{if(!tk){tk=true;requestAnimationFrame(upd)}},{passive:true});upd();
+}
+/* la testata sta dentro sezioni che si muovono: per seguirci va spostata nel body, con un segnaposto alto uguale */
+function segue(){
+ const h=document.querySelector("header");if(!h)return()=>{};
+ const p=document.createElement("div"),largo=matchMedia("(min-width:821px)");p.setAttribute("aria-hidden","true");let su=false;
+ const sposta=f=>{const a=document.activeElement,mio=h.contains(a);f();if(mio)a.focus({preventScroll:true})};
+ return()=>{
+  const r=(su?p:h).getBoundingClientRect(),ora=largo.matches&&scrollY>0&&r.bottom<30;if(ora===su)return;su=ora;
+  if(ora)sposta(()=>{const c=getComputedStyle(h);p.style.cssText="flex:none;height:"+h.getBoundingClientRect().height+"px;margin:"+c.margin;h.before(p);h.classList.add("gcs");document.body.prepend(h)});
+  else sposta(()=>{h.classList.remove("gcs");p.replaceWith(h)})}
 }
 /* barra di avanzamento della pagina */
 function avanza(){
@@ -104,7 +121,7 @@ function avanza(){
  const om=(c,g)=>'<g class="'+c+'"><path d="'+g+'"/></g>';
  d.innerHTML='<i></i><div><span><svg viewBox="0 0 38 44" fill="none" stroke="#02d2e3" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><circle cx="23" cy="7" r="5" fill="#02d2e3" stroke="none"/>'+om("a","M20 15L16 27L24 32L21 41M16 27L11 34L3 34M20 16L28 21L33 17M20 16L11 18L8 24")+om("b","M20 15L17 27L19 34L14 41M17 27L22 33L17 38M20 16L23 24L29 25M20 16L14 21L14 27")+'</svg></span></div><b>0%</b>';
  document.body.append(d);const b=d.querySelector("b"),fermo=matchMedia("(prefers-reduced-motion:reduce)");let tk=false;
- const upd=()=>{tk=false;const m=document.documentElement.scrollHeight-innerHeight,k=m>0?Math.min(1,Math.max(0,scrollY/m)):1,n=k>.995?100:Math.floor(k*100);
+ const seg=segue(),upd=()=>{tk=false;seg();const m=document.documentElement.scrollHeight-innerHeight,k=m>0?Math.min(1,Math.max(0,scrollY/m)):1,n=k>.995?100:Math.floor(k*100);
   d.style.setProperty("--k",n===100?1:k);b.textContent=n+"%";d.classList.toggle("f",n===100);d.classList.toggle("p",!fermo.matches&&n<100&&Math.floor(scrollY/45)%2===1)};
  const chiedi=()=>{if(!tk){tk=true;requestAnimationFrame(upd)}};
  addEventListener("scroll",chiedi,{passive:true});addEventListener("resize",chiedi);new ResizeObserver(chiedi).observe(document.body);upd();
