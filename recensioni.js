@@ -5,6 +5,7 @@
    Una recensione di sole stelle (testo vuoto) si vede solo nella pagina della sua provincia, non in home.
    provincia = la PROVINCIA del cliente, non il comune (San Felice sul Panaro -> "Modena"). */
 const RISERVA = [
+  { provincia: "Prato", nome: "Hasan A.", stelle: 5, testo: "Mi sono rivolto a GymcareBFA per alcuni problemi tecnici riscontrati su diversi tapis roulant, che presentavano guasti e malfunzionamenti. Fin dal primo contatto ho trovato grande disponibilità, attenzione e competenza. L'intervento è stato gestito con professionalità, rapidità e precisione, dimostrando un'ottima capacità di individuare e risolvere i problemi.\nPersonale preparato, affidabile e sempre all'altezza della situazione. Un servizio davvero eccellente, consigliatissimo a chi cerca serietà e competenza nel settore della manutenzione delle attrezzature fitness!" },
   { provincia: "Modena", nome: "Vittorio C.", stelle: 5, testo: "Cortesia, puntualità, disponibilità e competenza. Sicuramente consigliato." },
   { provincia: "Bari", nome: "Francesco D.", stelle: 5, testo: "Persone molto preparate e professionali" },
 ];
@@ -37,6 +38,13 @@ const RISERVA = [
 .rvc figcaption{margin-top:12px;font-size:15px;color:rgba(9,10,11,.65)}`;
   /* prima di tema.css, così la modalità notte resta valida */
   if (dove !== "tutte") document.head.prepend(css);
+  /* recensioni lunghe: tutta la riga e testo più piccolo, le corte si dividono la riga sotto */
+  const lunghe = document.createElement("style");
+  lunghe.textContent = `#recensioni .rvg.con-lunghe{display:flex;flex-wrap:wrap}
+#recensioni .con-lunghe .rvc{flex:1 1 min(100%,320px)}
+#recensioni .con-lunghe .rvc.lunga{flex-basis:100%}
+#recensioni .rvc.lunga blockquote{font-size:17px;line-height:1.5;font-weight:500;white-space:pre-line}`;
+  document.head.append(lunghe);
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; return e; };
   const griglia = el("div", "rvg");
   for (const r of mie) {
@@ -44,6 +52,7 @@ const RISERVA = [
     s.setAttribute("role", "img");
     s.setAttribute("aria-label", r.stelle + " stelle su 5");
     const testo = (r.testo || "").trim();
+    if (testo.length > 200) { f.classList.add("lunga"); griglia.classList.add("con-lunghe"); }
     f.append(s);
     if (testo) f.append(el("blockquote", "", "“" + testo + "”"));
     f.append(el("figcaption", "", r.nome + (r.provincia ? ", " + r.provincia : "") + " · recensione su Google"));
