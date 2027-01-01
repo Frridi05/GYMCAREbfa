@@ -37,6 +37,10 @@ const RISERVA = [
 .rvc figcaption{margin-top:12px;font-size:15px;color:rgba(9,10,11,.65)}`;
   /* prima di tema.css, così la modalità notte resta valida */
   if (dove !== "tutte") document.head.prepend(css);
+  /* recensioni lunghe: testo più piccolo, così occupano meno spazio (in coda, vince sulle regole della pagina) */
+  const lunghe = document.createElement("style");
+  lunghe.textContent = "#recensioni .rvc.lunga blockquote{font-size:16px;line-height:1.45;font-weight:500}";
+  document.head.append(lunghe);
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; return e; };
   const griglia = el("div", "rvg");
   for (const r of mie) {
@@ -44,6 +48,7 @@ const RISERVA = [
     s.setAttribute("role", "img");
     s.setAttribute("aria-label", r.stelle + " stelle su 5");
     const testo = (r.testo || "").trim();
+    if (testo.length > 200) f.classList.add("lunga");
     f.append(s);
     if (testo) f.append(el("blockquote", "", "“" + testo + "”"));
     f.append(el("figcaption", "", r.nome + (r.provincia ? ", " + r.provincia : "") + " · recensione su Google"));
