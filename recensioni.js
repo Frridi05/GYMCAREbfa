@@ -37,23 +37,51 @@ const RISERVA = [
 .rvc figcaption{margin-top:12px;font-size:15px;color:rgba(9,10,11,.65)}`;
   /* prima di tema.css, così la modalità notte resta valida */
   if (dove !== "tutte") document.head.prepend(css);
-  /* recensioni lunghe: testo più piccolo, così occupano meno spazio (in coda, vince sulle regole della pagina) */
-  const lunghe = document.createElement("style");
-  lunghe.textContent = "#recensioni .rvc.lunga blockquote{font-size:16px;line-height:1.45;font-weight:500}";
-  document.head.append(lunghe);
+  /* schede tutte uguali: stesso testo e stessa altezza (4 righe); le più lunghe si aprono con "Leggi altro".
+     In coda, così vince sulle regole della pagina. */
+  const uguali = document.createElement("style");
+  uguali.textContent = `#recensioni .rvg{align-items:start}
+#recensioni .rvc{scroll-margin-top:130px}
+#recensioni .rvc blockquote{font-size:17px;line-height:1.5;font-weight:500}
+#recensioni .rvc:not(.aperta) blockquote{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+#recensioni .rvc figcaption{line-height:1.4}
+#recensioni .pari .rvc blockquote{min-height:6em}
+#recensioni .pari .rvc figcaption{min-height:2.8em}
+#recensioni .rvb{display:block;min-height:44px;margin:4px 0 0;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:16px;font-weight:700;text-transform:none;text-decoration:underline;text-decoration-color:var(--acc);text-decoration-thickness:3px;text-underline-offset:5px;cursor:pointer}
+#recensioni .rvb[hidden]{display:none}
+#recensioni .pari .rvb[hidden]{display:block;visibility:hidden}
+#recensioni .rvb+figcaption{margin-top:4px}`;
+  document.head.append(uguali);
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; return e; };
-  const griglia = el("div", "rvg");
+  const griglia = el("div", mie.length > 1 ? "rvg pari" : "rvg");
   for (const r of mie) {
     const f = el("figure", "rvc"), s = el("div", "rvs", "★".repeat(r.stelle) + "☆".repeat(5 - r.stelle));
     s.setAttribute("role", "img");
     s.setAttribute("aria-label", r.stelle + " stelle su 5");
     const testo = (r.testo || "").trim();
-    if (testo.length > 200) f.classList.add("lunga");
     f.append(s);
-    if (testo) f.append(el("blockquote", "", "“" + testo + "”"));
+    if (testo || mie.length > 1) {
+      const q = el("blockquote", "", testo && "“" + testo + "”"), b = el("button", "rvb", "Leggi altro");
+      q.id = "rec-" + griglia.children.length;
+      b.type = "button";
+      b.hidden = true;
+      b.setAttribute("aria-controls", q.id);
+      b.setAttribute("aria-expanded", "false");
+      b.onclick = () => {
+        const aperta = f.classList.toggle("aperta");
+        b.textContent = aperta ? "Leggi meno" : "Leggi altro";
+        b.setAttribute("aria-expanded", aperta);
+        if (!aperta && f.getBoundingClientRect().top < 0) f.scrollIntoView();
+      };
+      f.append(q, b);
+    }
     f.append(el("figcaption", "", r.nome + (r.provincia ? ", " + r.provincia : "") + " · recensione su Google"));
     griglia.append(f);
   }
   box.append(griglia);
   box.hidden = false;
+  /* il pulsante compare solo dove il testo non ci sta davvero, a qualsiasi larghezza */
+  const misura = () => griglia.querySelectorAll(".rvc:not(.aperta) blockquote").forEach(q => { q.nextElementSibling.hidden = q.scrollHeight <= q.clientHeight + 2; });
+  new ResizeObserver(misura).observe(griglia);
+  document.fonts.ready.then(misura);
 })();
