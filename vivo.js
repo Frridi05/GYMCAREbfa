@@ -404,7 +404,45 @@ function moduliHome(b){const posto=b.querySelector(".vv-hm"),voci=[...b.querySel
  /* al primo gesto, non quando ci si arriva: se cresce mentre il menu scorre verso una sezione piu' sotto, si finisce nel punto sbagliato */
  const primo=()=>{G.forEach(g=>removeEventListener(g,primo));if(!ora&&window.gcModulo)apri(voci[0])},G=["pointermove","pointerdown","touchstart","keydown","scroll"];G.forEach(g=>addEventListener(g,primo,{passive:true}))}
 
-const MOD={moduli:moduliHome,officina,montaggio,sala,zona:cercaZona};
+/* ---------- 9. verifica dell'usato: l'annuncio dice "come nuova", tu controlli ----------
+   Ogni annuncio ha cinque punti: [nome, x, y sul disegno, esito se va bene, difetto]. Il difetto è l'id di un guasto della macchina o un testo proprio. */
+const TARGA={n:"Il modello non è quello dell’annuncio",c:"La targhetta dice un’altra versione, più vecchia. Prima di pagare va chiarito con il venditore."};
+const ANNUNCI=[
+ {m:"tapis",t:"Tapis roulant, come nuovo",d:"Usato pochissimo, funziona tutto.",p:[["Nastro",262,339,"",  "slitta"],["Motore",512,312,"Gira regolare, senza odori né rumori."],["Telaio",512,222,"Dritto, nessuna crepa e viti al loro posto."],["Schermo",546,128,"Si accende e i comandi rispondono."],["Targhetta",170,339,"",TARGA]]},
+ {m:"cavi",t:"Macchina a cavi da palestra",d:"Robusta, pronta da usare.",p:[["Cavo",412,44,"","cavo"],["Puleggia",325,76,"Gira libera e in silenzio."],["Guide del pacco pesi",470,165,"","scatti"],["Sedile",300,284,"",{n:"L’imbottitura è rotta",c:"Sotto la fodera la spugna è schiacciata. Si può rifare, ma ha un costo da mettere in conto."}],["Telaio",524,338,"Dritto, saldature sane e niente ruggine."]]},
+ {m:"bike",t:"Bike, vendo per trasloco",d:"Ha qualche anno, ma va bene.",p:[["Trasmissione",400,258,"Tesa al punto giusto, pedalata fluida."],["Pedivelle",325,304,"Ben serrate, nessun gioco."],["Freno",472,212,"Frena bene e si regola."],["Schermo",474,118,"Si accende e legge la pedalata."],["Targhetta",225,366,"Modello e matricola corrispondono all’annuncio."]]},
+ {m:"ellittica",t:"Ellittica, affare",d:"Tenuta bene, solo un po’ di polvere.",p:[["Snodi",455,294,"","cigola"],["Pedane",330,290,"","balla"],["Pedivelle e ruota",200,290,"Girano libere, nessun colpo."],["Schermo",500,112,"Si accende e legge il passo."],["Targhetta",330,362,"Modello e matricola corrispondono all’annuncio."]]}];
+function verifica(b){
+ const uid="vi"+Math.random().toString(36).slice(2,6);let n=0,A,s,visti,voto;
+ const w=el(`<div class="vv-in"><div class="vv-hd"><h2 id="${uid}">${b.dataset.t}</h2><p>${b.dataset.p}</p></div>
+ <div class="vv-g"><div class="vv-st"><div class="vv-an"><span></span><b></b><p></p></div><div class="vv-pz"><svg class="vv-sc" viewBox="40 18 560 372" role="img"></svg></div></div>
+ <div class="vv-cn"><div class="vv-rs" tabindex="-1" aria-live="polite"></div><div class="vv-li" role="group" aria-label="Punti da controllare"></div></div></div></div>`);
+ b.setAttribute("aria-labelledby",uid);b.append(w);
+ const svg=w.querySelector("svg"),pz=w.querySelector(".vv-pz"),an=w.querySelector(".vv-an"),rs=w.querySelector(".vv-rs"),li=w.querySelector(".vv-li");
+ const via=anima(svg,(t,dt)=>{if(s)M[A.m].passo(s,t,dt||(RM.matches?.3:0))});
+ const difetto=p=>!p[4]?null:typeof p[4]==="string"?M[A.m].guasti.find(g=>g.id===p[4]):p[4];
+ const rotti=()=>A.p.filter(p=>p[4]).length;
+ const manca=()=>{const m=A.p.length-visti.size;return m===1?"Manca 1 punto.":`Mancano ${m} punti.`};
+ function apri(i){n=i;A=ANNUNCI[i];visti=new Set();voto=null;s=scena(A.m,svg);s.v=4;svg.setAttribute("aria-label","Disegno animato: una persona prova "+M[A.m].art);
+  an.querySelector("span").textContent=`Annuncio ${i+1} di ${ANNUNCI.length}`;an.querySelector("b").textContent=A.t;an.querySelector("p").textContent="“"+A.d+"”";
+  pz.querySelectorAll("button").forEach(q=>q.remove());li.textContent="";
+  A.p.forEach((p,j)=>{const q=el(`<button type="button" class="vv-pu" tabindex="-1" aria-hidden="true" style="left:${((p[1]-40)/5.6).toFixed(2)}%;top:${((p[2]-18)/3.72).toFixed(2)}%"><i>?</i></button>`);q.onclick=()=>guarda(j);pz.append(q);
+   const r=el(`<button type="button"><i aria-hidden="true">?</i><span>${p[0]}</span><small>Da controllare</small></button>`);r.onclick=()=>guarda(j);li.append(r)});
+  rs.className="vv-rs";rs.innerHTML=`<h3>A vederla così, la compreresti?</h3><p>Rispondi a istinto, poi tocca i cinque punti e controlla davvero.</p><div class="vv-ac vv-vo"><button type="button">Sì, la prendo</button><button type="button">No, non mi fido</button></div>`;
+  rs.querySelectorAll("button").forEach((q,j)=>q.onclick=()=>{voto=!j;rs.innerHTML=`<h3>${voto?"Ok, ma prima guardiamola":"Vediamo se hai ragione"}</h3><p>Tocca i punti sul disegno o nell’elenco.</p>`;rs.focus({preventScroll:true});conta("verifica_voto",{macchina:A.m,voto:voto?"si":"no"})});via()}
+ function guarda(j){const p=A.p[j],g=difetto(p),nuovo=!visti.has(j);visti.add(j);
+  [pz.querySelectorAll("button")[j],li.children[j]].forEach(q=>{q.classList.add(g?"ko":"ok");q.querySelector("i").textContent=g?"!":"✓"});li.children[j].querySelector("small").textContent=g?"Difetto":"A posto";
+  s.g=g&&g.id||null;s.segna(g&&g.k?g:null,"bad");if(s.g!=="fumo")s.fumo(false);
+  rs.className="vv-rs"+(g?" ko":"");
+  const fine=visti.size===A.p.length;
+  rs.innerHTML=`<h3>${g?g.n:p[0]+": a posto"}</h3><p>${g?(g.id?"Di solito è: "+minusc(g.c):g.c):p[3]}</p>${fine?"":`<p class="vv-nt">${manca()}</p>`}`;
+  if(fine){const r=rotti();rs.append(el(`<div class="vv-fi"><h3>${r?r===1?"C’era 1 difetto che l’annuncio non diceva":`C’erano ${r} difetti che l’annuncio non diceva`:"Questa è sana"}</h3><p>${r?(voto===true?"Te la saresti portata a casa così. ":voto===false?"Hai fatto bene a non fidarti. ":"")+"Saperlo prima ti fa trattare il prezzo, chiedere la riparazione o lasciar perdere.":(voto===false?"L’avresti lasciata lì, ma era un buon acquisto. ":"")+"Un controllo serve anche a comprare tranquillo."}</p><div class="vv-ac"><a class="vv-go" href="${WA(`Ciao GymCare, vorrei far controllare ${M[A.m].art} ${/^una /.test(M[A.m].art)||/^un’/.test(M[A.m].art)?"usata":"usato"} prima di comprare. Ti mando il link dell’annuncio.`)}">Fai controllare la tua</a><button type="button">Prossimo annuncio</button></div></div>`));
+   rs.querySelector(".vv-fi button").onclick=()=>{apri((n+1)%ANNUNCI.length);rs.focus({preventScroll:true});const y=w.querySelector(".vv-g").getBoundingClientRect().top;if(y<0)scrollTo({top:scrollY+y-90,behavior:RM.matches?"auto":"smooth"})};
+   if(nuovo)conta("verifica_finita",{macchina:A.m,difetti:r})}
+  via()}
+ apri(0)}
+
+const MOD={moduli:moduliHome,officina,montaggio,sala,verifica,zona:cercaZona};
 const go=()=>{document.querySelectorAll("[data-vivo]").forEach(b=>{try{MOD[b.dataset.vivo](b)}catch(e){console.error("vivo",e);b.hidden=true}});
  for(const f of[furgone,()=>{const m=document.querySelector("#marche");m&&cercaMarca(m)},()=>{const f=document.querySelector(".card>form");f&&percorso(f)},()=>setTimeout(pulsanti)])try{f()}catch(e){console.error("vivo",e)}};
 document.readyState==="loading"?document.addEventListener("DOMContentLoaded",go):go();

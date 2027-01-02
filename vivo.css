@@ -78,6 +78,22 @@ section.vv-home{padding-top:clamp(40px,6vh,72px);padding-bottom:clamp(40px,6vh,7
 .vv-pr .r{position:absolute;inset:0 38px 0 0;transform:translateX(calc(var(--k,0)*100%));transition:transform .5s cubic-bezier(.33,0,0,1)}
 .vv-pr svg{position:absolute;left:0;bottom:0;width:38px;height:44px}
 .vv-pr p{margin-top:8px}
+/* verifica dell'usato: annuncio e punti da controllare */
+.vv-an{padding:16px 20px;border-bottom:1px solid var(--line)}
+.vv-an span{font-size:15px;font-weight:700;color:var(--va)}.vv-an b{display:block;font:700 clamp(22px,1.9vw,28px)/1.15 var(--disp);text-transform:uppercase;color:var(--fg);margin:2px 0 4px}
+.vv-pz{position:relative}
+/* con l'annuncio sopra il disegno è alto: se resta fisso copre il risultato */
+.vv-g .vv-st:has(.vv-an){position:relative;top:auto}
+.vv .vv-pu{position:absolute;width:46px;height:46px;min-height:0;margin:-23px 0 0 -23px;padding:0;border:0;display:grid;place-items:center}
+.vv-pu i,.vv-li i{font:700 18px/1 var(--sans);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#02d2e3;color:#0e0f14;border:2px solid #0e0f14;flex:none}
+.vv-pu:not(.ok,.ko) i{animation:vvq 1.8s ease-in-out infinite}@keyframes vvq{50%{transform:scale(1.18)}}
+.vv-pu:hover i{background:#fff}
+.vv .ok i{background:#0e0f14;color:#02d2e3;border-color:#02d2e3}.vv .ko i{background:#c9330f;color:#fff;border-color:#fff}
+.vv-li{display:grid;gap:0;border-top:1px solid var(--line)}
+.vv .vv-li button{display:flex;align-items:center;gap:14px;border:0;border-bottom:1px solid var(--line);padding:8px 4px;min-height:52px}
+.vv-li small{margin-left:auto;font-size:15px;font-weight:500;color:var(--vs)}.vv-li .ko small{color:var(--bad);font-weight:700}
+.vv-rs:focus{outline:0}.vv-fi{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+@media(prefers-reduced-motion:reduce){.vv-pu i{animation:none!important}}
 @media(max-width:900px){
 .vv-g{grid-template-columns:minmax(0,1fr)}
 .vv-rs{min-height:0}
